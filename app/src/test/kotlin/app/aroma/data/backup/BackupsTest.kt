@@ -30,9 +30,15 @@ import app.aroma.data.ai.AiSettings
 import app.aroma.data.ai.AiSetup
 import app.aroma.data.local.CookbookEntity
 import app.aroma.data.local.CookbookRules
-import app.aroma.data.settings.HomeSection
+import app.aroma.data.settings.HomeKind
+import app.aroma.data.settings.HomeLayout
+import app.aroma.data.settings.HomeLook
+import app.aroma.data.settings.HomeOrder
 import app.aroma.data.settings.SettingsRepository
 import app.aroma.data.settings.ThemeMode
+import app.aroma.data.settings.adding
+import app.aroma.data.settings.changing
+import app.aroma.data.settings.moving
 import app.aroma.data.sync.ServerReading
 import app.aroma.data.sync.mealie.MealieQueuedChange
 import app.aroma.data.sync.mealie.MealieRecipeLink
@@ -216,7 +222,7 @@ class BackupsTest {
             data.recipes.cooked(soupId)
             val breadId = data.recipes.add(Recipe(id = "", name = "Brot", ingredients = IngredientLines.read(listOf("500 g Mehl"))))
             val known = data.organizers.organizers().first()
-            data.cookbooks.create("Suppen", "Warm", FilingChoice(categoryIds = listOf(known.categories.single().id)))
+            val soups = data.cookbooks.create("Suppen", "Warm", FilingChoice(categoryIds = listOf(known.categories.single().id)))
             data.cookbooks.create("Für später", "", FilingChoice())
             val cookbooks = data.database.cookbooks()
             cookbooks.upsert(CookbookEntity("all", "Alles", "", 10, CookbookRules.write(CookbookRule.Everything), clock.millis()))
@@ -238,7 +244,16 @@ class BackupsTest {
             settings.setName("Mara")
             settings.setThemeMode(ThemeMode.Dark)
             settings.setMeasureSystem(MeasureSystem.Metric)
-            settings.setHomeSection(HomeSection.Shopping, shown = true)
+            settings.changeHome { home ->
+                home
+                    .adding(HomeKind.Shopping, list)
+                    .adding(HomeKind.Cookbook, soups)
+                    .moving(home.size + 1, 0)
+                    .changing(home.single { it.kind == HomeKind.Quick }.id) { it.copy(title = "Schnell", look = HomeLook.Grid) }
+                    .let { moved ->
+                        moved.changing(moved.first().id) { it.copy(order = HomeOrder.Daily, arranged = listOf(breadId, soupId)) }
+                    }
+            }
             settings.setStaples(setOf(Staple.Salt, Staple.Water))
             ai.save(AiSetup(AiProvider.OpenAiCompatible, "http://192.168.1.20:11434/v1", "llama3.2"), key = SECRET)
             soupId
@@ -271,7 +286,13 @@ class BackupsTest {
             assertEquals("Mara", settings.name)
             assertEquals(ThemeMode.Dark, settings.themeMode)
             assertEquals(MeasureSystem.Metric, settings.measureSystem)
-            assertTrue(HomeSection.Shopping in settings.homeSections)
+            assertEquals(
+                phone.settings.settings
+                    .first()
+                    .home,
+                settings.home,
+            )
+            assertEquals(HomeKind.Cookbook, settings.home.first().kind)
             assertEquals(setOf(Staple.Salt, Staple.Water), settings.staples)
             val ai = other.ai.state.first()
             assertEquals(AiSetup(AiProvider.OpenAiCompatible, "http://192.168.1.20:11434/v1", "llama3.2"), ai.setup)
@@ -524,6 +545,24 @@ class BackupsTest {
             AromaError.BackupUnreadable.Reason.Damaged,
             failure(other, zip(BackupFiles.INDEX to entries.getValue(BackupFiles.INDEX), "big/recipe.json" to huge)),
         )
+    }
+
+    @Test
+    fun `a backup of an Aroma that could only hide Home's sections brings back those it showed`() {
+        val entries = entries(phone.export()).toMutableMap()
+        val index = Json.parseToJsonElement(entries.getValue(BackupFiles.INDEX).decodeToString()).jsonObject
+        val settings = Json.parseToJsonElement("""{"hiddenHomeSections": ["Week", "Quick"]}""")
+        entries[BackupFiles.INDEX] = JsonObject(index + ("settings" to settings)).toString().toByteArray()
+
+        other.restore(zip(*entries.toList().toTypedArray()), RestoreMode.Replace)
+
+        val home =
+            runBlocking {
+                other.settings.settings
+                    .first()
+                    .home
+            }
+        assertEquals(HomeLayout.legacy(hidden = setOf("Week", "Quick"), shown = null), home)
     }
 
     private fun failure(phone: Phone, backup: ByteArray, mode: RestoreMode = RestoreMode.Merge): AromaError.BackupUnreadable.Reason =

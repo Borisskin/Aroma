@@ -13,6 +13,7 @@ import app.aroma.core.model.RecipeNote
 import app.aroma.core.model.RecipeTime
 import app.aroma.core.model.Step
 import app.aroma.core.model.enumOrNull
+import app.aroma.data.settings.HomeBlockRecord
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.time.Instant
@@ -169,7 +170,9 @@ internal data class BackupSettings(
     val theme: String? = null,
     val dynamicColor: Boolean? = null,
     val language: String? = null,
+    /** For versions before Home's sections could be moved; [home] replaces it. */
     val hiddenHomeSections: List<String>? = null,
+    val home: List<HomeBlockRecord>? = null,
     val keepScreenOn: Boolean? = null,
     val showNextStep: Boolean? = null,
     val ingredientsInSteps: String? = null,

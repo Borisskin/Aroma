@@ -63,10 +63,27 @@ class RecipeRepository(private val database: AromaDatabase, private val clock: C
                 picked.mapNotNull { byId[it] }
             }
 
-            RecipeSort.Newest, RecipeSort.Rating, RecipeSort.LastMade -> {
+            RecipeSort.Newest, RecipeSort.Rating, RecipeSort.LastMade, RecipeSort.MostMade -> {
                 summariesOf(dao.recipes(RecipeQueries.of(query, rule, limit = limit)))
             }
         }
+    }
+
+    /** [query]'s recipes, those in [first] ahead in that order and the rest newest first; at most [limit]. */
+    fun arranged(query: RecipeQuery, first: List<String>, limit: Int? = null): Flow<List<RecipeSummary>> =
+        database.observe(*LISTED) { readArranged(query, first, limit) }
+
+    private suspend fun readArranged(query: RecipeQuery, first: List<String>, limit: Int?): List<RecipeSummary> {
+        val cookbook = query.cookbook?.let { id -> cookbooks.get(id) ?: return emptyList() }
+        val rule = cookbook?.let { CookbookRules.read(it.rule) }
+        val ids = dao.ids(RecipeQueries.of(query.copy(sort = RecipeSort.Newest), rule, idsOnly = true))
+        val members = ids.toSet()
+        val ahead = first.filter { it in members }.distinct()
+        val placed = ahead.toSet()
+        val ordered = ahead + ids.filterNot { it in placed }
+        val picked = if (limit != null) ordered.take(limit) else ordered
+        val byId = summaries(picked)
+        return picked.mapNotNull { byId[it] }
     }
 
     /** Summaries by id; missing ids are left out. */
@@ -189,7 +206,7 @@ class RecipeRepository(private val database: AromaDatabase, private val clock: C
         internal const val MAX_IDS = 900
 
         /** Tables observed for recipe lists. */
-        private val LISTED = arrayOf("recipe", "recipe_organizer", "organizer", "recipe_search", "cookbook", "cookbook_recipe")
+        private val LISTED = arrayOf("recipe", "recipe_organizer", "organizer", "recipe_search", "cookbook", "cookbook_recipe", "cooked")
 
         /** Tables observed for a full recipe. */
         private val WHOLE = arrayOf("recipe", "ingredient", "step", "recipe_note", "nutrition", "recipe_organizer", "organizer")

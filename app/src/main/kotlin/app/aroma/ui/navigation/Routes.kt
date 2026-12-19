@@ -36,7 +36,7 @@ data object PantryRoute
 @Serializable
 data object CookbooksRoute
 
-/** A cookbook, meal or the saved recipes; [id] is the cookbook id or the meal's name. */
+/** A cookbook, meal, the saved recipes or a section of Home; [id] is the cookbook id, the meal's name or the section id. */
 @Serializable
 data class CollectionRoute(
     val kind: CollectionKind,
@@ -55,6 +55,10 @@ data class EditorRoute(val id: String, val fresh: Boolean = false)
 
 @Serializable
 data object SettingsRoute
+
+/** Choosing Home's sections, their order and their looks. */
+@Serializable
+data object HomeEditRoute
 
 /** Managing categories and tags. */
 @Serializable

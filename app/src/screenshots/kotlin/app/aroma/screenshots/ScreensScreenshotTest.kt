@@ -59,7 +59,13 @@ import app.aroma.data.backup.BackupStatus
 import app.aroma.data.importer.ImportRequest
 import app.aroma.data.importer.ImportStep
 import app.aroma.data.repository.OrganizerUse
+import app.aroma.data.settings.HomeBlock
+import app.aroma.data.settings.HomeKind
+import app.aroma.data.settings.HomeLayout
+import app.aroma.data.settings.HomeLook
+import app.aroma.data.settings.HomeOrder
 import app.aroma.data.settings.IngredientsInSteps
+import app.aroma.data.settings.pinning
 import app.aroma.data.sync.FoundServer
 import app.aroma.data.sync.ServerReading
 import app.aroma.data.sync.SyncAccount
@@ -85,7 +91,14 @@ import app.aroma.feature.editor.ReworkJob
 import app.aroma.feature.editor.ReworkRequest
 import app.aroma.feature.home.Greeting
 import app.aroma.feature.home.HomeActions
+import app.aroma.feature.home.HomeAddSheet
+import app.aroma.feature.home.HomeArrangeSheet
+import app.aroma.feature.home.HomeBlockSheet
+import app.aroma.feature.home.HomeEditActions
+import app.aroma.feature.home.HomeEditScreen
+import app.aroma.feature.home.HomeEditUiState
 import app.aroma.feature.home.HomeScreen
+import app.aroma.feature.home.HomeSources
 import app.aroma.feature.home.HomeUiState
 import app.aroma.feature.home.RateReminder
 import app.aroma.feature.mealplan.AddMealSheet
@@ -242,13 +255,12 @@ class ScreensScreenshotTest(private val look: Look) : ScreenshotTest() {
                 name = "Mara",
                 date = sample.today,
                 week = sample.mealPlan,
-                recent = sample.recipes.reversed(),
                 meal = Meal.Dinner,
                 suggestions = sample.recipes,
                 suggestionsForMeal = true,
-                quick = sample.recipes.reversed(),
-                openItems = 8,
+                feeds = mapOf("quick" to sample.recipes.reversed(), "newest" to sample.recipes.reversed()),
                 toRate = sample.recipes.first().let { RateReminder(it.id, it.name, it.photo) },
+                recipeCount = sample.recipes.size,
                 isLoading = false,
             )
 
@@ -265,10 +277,11 @@ class ScreensScreenshotTest(private val look: Look) : ScreenshotTest() {
                     greeting = Greeting.Morning,
                     date = sample.today,
                     week = sample.mealPlan.filter { it.date != sample.today },
-                    recent = sample.recipes,
                     meal = Meal.Breakfast,
                     suggestions = sample.recipes.take(4),
                     suggestionsForMeal = true,
+                    feeds = mapOf("newest" to sample.recipes),
+                    recipeCount = sample.recipes.size,
                     isLoading = false,
                 )
             TabFrame(Tab.Home) { HomeScreen(state, HomeActions()) }
@@ -293,7 +306,7 @@ class ScreensScreenshotTest(private val look: Look) : ScreenshotTest() {
     @InWindows
     fun homeFirst() =
         shoot("home_first") {
-            val state = HomeUiState(greeting = Greeting.Morning, date = sample.today, hasRecipes = false, isLoading = false)
+            val state = HomeUiState(greeting = Greeting.Morning, date = sample.today, isLoading = false)
             TabFrame(Tab.Home) { HomeScreen(state, HomeActions()) }
         }
 
@@ -306,8 +319,9 @@ class ScreensScreenshotTest(private val look: Look) : ScreenshotTest() {
                 HomeUiState(
                     greeting = Greeting.Morning,
                     date = sample.today,
-                    recent = listOf(first),
                     suggestions = listOf(first),
+                    feeds = mapOf("newest" to listOf(first)),
+                    recipeCount = 1,
                     isLoading = false,
                 )
             TabFrame(Tab.Home) { HomeScreen(state, HomeActions()) }
@@ -322,7 +336,10 @@ class ScreensScreenshotTest(private val look: Look) : ScreenshotTest() {
                     date = Extremes.today,
                     week = Extremes.entries,
                     suggestions = Extremes.recipes,
-                    openItems = 12,
+                    blocks = HomeLayout.DEFAULT.pinning(HomeKind.Shopping),
+                    sources = HomeSources(lists = listOf(ShoppingListInfo("list", "Wocheneinkauf"))),
+                    currentList = "list",
+                    openItems = mapOf("list" to 12),
                     toRate = Extremes.recipes[5].let { RateReminder(it.id, it.name, it.photo) },
                 )
             TabFrame(Tab.Home) { HomeScreen(state, HomeActions()) }
@@ -333,6 +350,101 @@ class ScreensScreenshotTest(private val look: Look) : ScreenshotTest() {
     fun homePantry() =
         shoot("home_pantry") {
             TabFrame(Tab.Home) { HomeScreen(homeFull.copy(pantry = listOf("Zucchini", "Feta", t("Reis", "Rice"))), HomeActions()) }
+        }
+
+    /** A cookbook of treats on Home, named anew; [homeOwn] shows it in a grid, the editor lists it among the others. */
+    private val treats
+        get() =
+            HomeBlock(
+                id = "treats",
+                kind = HomeKind.Cookbook,
+                title = t("Leckereien", "Treats"),
+                look = HomeLook.Grid,
+                order = HomeOrder.Own,
+                source = sample.cookbooks.last().id,
+            )
+
+    private val homeSources
+        get() =
+            HomeSources(
+                cookbooks = sample.cookbooks,
+                organizers = Organizers(sample.categories, sample.tags),
+                lists = listOf(ShoppingListInfo(sample.shoppingList.id, sample.shoppingList.name)),
+            )
+
+    /** Home set up by hand: other looks for the day, the shopping list item by item, chosen recipes and a surprise. */
+    private val homeOwn
+        get() =
+            run {
+                val open = sample.shoppingList.items.filterNot { it.checked }
+                val list = sample.shoppingList.id
+                homeFull.copy(
+                    blocks =
+                        listOf(
+                            HomeBlock("today", HomeKind.Today, look = HomeLook.Compact),
+                            HomeBlock("week", HomeKind.Week, look = HomeLook.Days),
+                            HomeBlock("shopping", HomeKind.Shopping, look = HomeLook.Items),
+                            treats,
+                            HomeBlock("saved", HomeKind.Saved, look = HomeLook.List),
+                            HomeBlock("cookbooks", HomeKind.Cookbooks),
+                            HomeBlock("random", HomeKind.Random),
+                        ),
+                    feeds =
+                        mapOf(
+                            "treats" to listOf(0, 2, 3, 4).map(sample.recipes::get),
+                            "saved" to listOf(1, 4).map(sample.recipes::get),
+                            "random" to sample.recipes.reversed(),
+                        ),
+                    sources = homeSources,
+                    covers = sample.cookbookCovers,
+                    currentList = list,
+                    openItems = mapOf(list to open.size),
+                    items = mapOf(list to open),
+                )
+            }
+
+    @Test
+    @InWindows
+    fun homeOwn() = shoot("home_own") { TabFrame(Tab.Home) { HomeScreen(homeOwn, HomeActions()) } }
+
+    @Test
+    fun homeOwnWhole() = shootWhole("home_own") { TabFrame(Tab.Home) { HomeScreen(homeOwn, HomeActions()) } }
+
+    /** Home's sections in the settings, a renamed cookbook among them. */
+    private fun homeEditPage(): @Composable () -> Unit =
+        {
+            val blocks = HomeLayout.DEFAULT.take(2) + treats + HomeLayout.DEFAULT.drop(2) + HomeLayout.standard(HomeKind.Saved)
+            PushedFrame(Tab.Home) {
+                HomeEditScreen(HomeEditUiState(blocks = blocks, sources = homeSources, isLoading = false), HomeEditActions())
+            }
+        }
+
+    @Test
+    @InWindows
+    fun homeEdit() = shoot("home_edit", content = homeEditPage())
+
+    /** Adding a section: what each shows, and those Home has once already. */
+    @Test
+    fun homeAdd() =
+        shoot("home_add") {
+            homeEditPage()()
+            HomeAddSheet(HomeLayout.DEFAULT, homeSources, onAdd = { _, _ -> }, onNewCookbook = {}, onDismiss = {})
+        }
+
+    /** A section's name, look and order, its own order set by hand. */
+    @Test
+    fun homeBlock() =
+        shoot("home_block") {
+            homeEditPage()()
+            HomeBlockSheet(treats, homeSources, onSave = {}, onArrange = {}, onRemove = {}, onDismiss = {})
+        }
+
+    /** The recipes of a section in the order Home shows them. */
+    @Test
+    fun homeArrange() =
+        shoot("home_arrange") {
+            homeEditPage()()
+            HomeArrangeSheet(treats.title.orEmpty(), sample.recipes.take(5), onOrder = {}, onDismiss = {})
         }
 
     /** Foods of the sample recipes, most used first. */
@@ -859,6 +971,7 @@ class ScreensScreenshotTest(private val look: Look) : ScreenshotTest() {
                     description = book.description,
                     state = RecipesUiState(recipes = sample.recipes.take(4), isLoading = false),
                     actions = CollectionActions(onEdit = {}),
+                    onHome = false,
                 )
             }
         }
@@ -886,6 +999,7 @@ class ScreensScreenshotTest(private val look: Look) : ScreenshotTest() {
                     description = "",
                     state = RecipesUiState(recipes = recipes, isLoading = false),
                     actions = CollectionActions(),
+                    onHome = true,
                 )
             }
         }

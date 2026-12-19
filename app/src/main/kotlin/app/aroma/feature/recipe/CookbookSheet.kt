@@ -30,6 +30,7 @@ import app.aroma.ui.components.AromaBottomSheet
 import app.aroma.ui.components.ChoiceRow
 import app.aroma.ui.components.EmptyState
 import app.aroma.ui.components.NameDialog
+import app.aroma.ui.components.SEPARATOR
 import app.aroma.ui.components.SettingsRow
 import app.aroma.ui.components.SkeletonLine
 import app.aroma.ui.theme.AromaTheme
@@ -38,8 +39,16 @@ import app.aroma.ui.theme.PageMargin
 import app.aroma.ui.theme.RowHeight
 import app.aroma.ui.theme.Space
 
-/** [held] is null when unknown; [change] files the recipe in or out, or is null when Aroma cannot. */
-data class CookbookChoice(val cookbook: Cookbook, val held: Boolean?, val change: Filing?) {
+/**
+ * [held] is null when unknown; [change] files the recipe in or out, or is null when Aroma cannot. [onHome] marks a
+ * cookbook with a section on Home, where the recipes in it show.
+ */
+data class CookbookChoice(
+    val cookbook: Cookbook,
+    val held: Boolean?,
+    val change: Filing?,
+    val onHome: Boolean = false,
+) {
     companion object {
         /**
          * Filed cookbooks toggle by refiling the recipe under the known [organizers].
@@ -102,11 +111,14 @@ fun CookbookSheet(
                             label = choice.cookbook.name,
                             chosen = held,
                             description =
-                                when (choice.cookbook.rule) {
-                                    CookbookRule.Everything -> stringResource(R.string.cookbook_holds_all)
-                                    CookbookRule.Own -> stringResource(R.string.cookbook_by_rule)
-                                    is CookbookRule.Filed -> null
-                                },
+                                listOfNotNull(
+                                    when (choice.cookbook.rule) {
+                                        CookbookRule.Everything -> stringResource(R.string.cookbook_holds_all)
+                                        CookbookRule.Own -> stringResource(R.string.cookbook_by_rule)
+                                        is CookbookRule.Filed -> null
+                                    },
+                                    if (choice.onHome) stringResource(R.string.home_on_home) else null,
+                                ).joinToString(SEPARATOR).ifEmpty { null },
                             modifier =
                                 if (change != null) {
                                     Modifier.toggleable(value = held, role = Role.Checkbox, onValueChange = {

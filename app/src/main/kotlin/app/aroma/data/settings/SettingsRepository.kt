@@ -54,7 +54,8 @@ data class AppSettings(
     val translateImports: Boolean = false,
     val checkUpdatesAtStart: Boolean = false,
     val measureSystem: MeasureSystem = MeasureSystem.AsWritten,
-    val homeSections: Set<HomeSection> = HomeSection.SHOWN_BY_DEFAULT,
+    /** Home's sections in their order. */
+    val home: List<HomeBlock> = HomeLayout.DEFAULT,
     /** Ingredients the pantry match always treats as available. */
     val staples: Set<Staple> = Staple.DEFAULT,
     /** Ingredients at hand on [pantryDay]; the list expires when that day ends. */
@@ -63,26 +64,6 @@ data class AppSettings(
 ) {
     /** Empty unless the pantry was set on [today]. */
     fun pantryOn(today: LocalDate): List<String> = if (pantryDay == today) pantry else emptyList()
-}
-
-/** In display order. Settings store hidden sections, so a newly added section shows by default. */
-enum class HomeSection {
-    Today,
-    Week,
-    Shopping,
-    Pantry,
-    Ideas,
-    Quick,
-    Newest,
-    ;
-
-    companion object {
-        val HIDDEN_BY_DEFAULT: Set<HomeSection> = setOf(Shopping)
-        val SHOWN_BY_DEFAULT: Set<HomeSection> = entries.toSet() - HIDDEN_BY_DEFAULT
-
-        /** Sections up to Aroma 1.0, when settings stored the shown ones; used to migrate them. */
-        val FIRST: Set<HomeSection> = setOf(Today, Week, Shopping, Ideas, Quick, Newest)
-    }
 }
 
 class SettingsRepository(private val dataStore: DataStore<Preferences>) {
@@ -106,7 +87,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
         /** Legacy: shown sections as stored up to Aroma 1.0, superseded by [hiddenHomeSections]. */
         val shownHomeSections = stringSetPreferencesKey("home_sections")
+
+        /** Legacy: hidden sections as stored up to Aroma 1.5, superseded by [home]. */
         val hiddenHomeSections = stringSetPreferencesKey("home_sections_hidden")
+        val home = stringPreferencesKey("home_layout")
         val staples = stringSetPreferencesKey("staples")
         val pantry = stringPreferencesKey("pantry")
         val pantryDay = stringPreferencesKey("pantry_day")
@@ -133,7 +117,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 translateImports = prefs[Keys.translateImports] ?: false,
                 checkUpdatesAtStart = prefs[Keys.checkUpdatesAtStart] ?: false,
                 measureSystem = enumOrNull<MeasureSystem>(prefs[Keys.measureSystem]) ?: MeasureSystem.AsWritten,
-                homeSections = homeSections(prefs),
+                home = home(prefs),
                 staples = staples(prefs),
                 pantry = prefs[Keys.pantry]?.split(PANTRY_SEPARATOR)?.filter { it.isNotBlank() }.orEmpty(),
                 pantryDay = prefs[Keys.pantryDay]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
@@ -165,25 +149,20 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setMeasureSystem(system: MeasureSystem) = dataStore.edit { it[Keys.measureSystem] = system.name }
 
-    suspend fun setHomeSection(section: HomeSection, shown: Boolean) =
+    /** Within one edit, so quick changes in a row each change what the one before left. */
+    suspend fun changeHome(change: (List<HomeBlock>) -> List<HomeBlock>) =
         dataStore.edit { prefs ->
-            val sections = homeSections(prefs).let { if (shown) it + section else it - section }
-            prefs[Keys.hiddenHomeSections] = (HomeSection.entries - sections).mapTo(mutableSetOf()) { it.name }
+            prefs[Keys.home] = HomeLayout.write(change(home(prefs)))
+            prefs.remove(Keys.hiddenHomeSections)
             prefs.remove(Keys.shownHomeSections)
         }
 
-    /**
-     * Up to Aroma 1.0 the settings stored the shown sections.
-     * Hidden ones are derived from [HomeSection.FIRST] so sections added later still show.
-     */
-    private fun homeSections(prefs: Preferences): Set<HomeSection> {
-        fun Set<String>.sections() = mapNotNullTo(mutableSetOf()) { enumOrNull<HomeSection>(it) }
-        val hidden =
-            prefs[Keys.hiddenHomeSections]?.sections()
-                ?: prefs[Keys.shownHomeSections]?.sections()?.let { shown -> HomeSection.FIRST - shown }
-                ?: HomeSection.HIDDEN_BY_DEFAULT
-        return HomeSection.entries.toSet() - hidden
-    }
+    suspend fun setHome(blocks: List<HomeBlock>) = changeHome { blocks }
+
+    /** Up to Aroma 1.5 the settings stored which sections Home hid, and up to 1.0 which it showed. */
+    private fun home(prefs: Preferences): List<HomeBlock> =
+        prefs[Keys.home]?.let(HomeLayout::read)
+            ?: HomeLayout.legacy(prefs[Keys.hiddenHomeSections], prefs[Keys.shownHomeSections])
 
     suspend fun setStaples(staples: Set<Staple>) =
         dataStore.edit { prefs -> prefs[Keys.staples] = staples.mapTo(mutableSetOf()) { it.name } }
@@ -210,13 +189,22 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             }
         }
 
-    /** Clears personal data when all data is deleted; appearance and cooking preferences stay. */
+    /**
+     * Clears personal data when all data is deleted; appearance and cooking preferences stay. Home keeps its
+     * sections but those of cookbooks, categories and tags, and forgets the lists and orders it was set to.
+     */
     suspend fun forgetData() =
-        dataStore.edit {
-            it.remove(Keys.name)
-            it.remove(Keys.lastShoppingList)
-            it.remove(Keys.pantry)
-            it.remove(Keys.pantryDay)
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.name)
+            prefs.remove(Keys.lastShoppingList)
+            prefs.remove(Keys.pantry)
+            prefs.remove(Keys.pantryDay)
+            // Without their lists, shopping sections would repeat one another.
+            val home =
+                home(
+                    prefs,
+                ).filterNot { it.kind.sourced }.map { it.copy(source = null, arranged = emptyList()) }.distinctBy { it.kind }
+            prefs[Keys.home] = HomeLayout.write(home)
         }
 
     suspend fun setImportWithAi(enabled: Boolean) = dataStore.edit { it[Keys.importWithAi] = enabled }

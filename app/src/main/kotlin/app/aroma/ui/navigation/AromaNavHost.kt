@@ -190,7 +190,14 @@ fun AromaNavHost(launch: LaunchRequest?, onLaunchConsume: () -> Unit, modifier: 
             predictivePopEnterTransition = if (quiet) Transitions.predictiveFadeIn else Transitions.predictivePopEnter,
             predictivePopExitTransition = if (quiet) Transitions.predictiveFadeOut else Transitions.predictivePopExit,
         ) {
-            composable<HomeRoute> { entry -> tabRoot(entry, Tab.Home) { HomeDestination(nav, snackbar, planFocus, openSearch) } }
+            composable<HomeRoute> { entry ->
+                tabRoot(entry, Tab.Home) {
+                    HomeDestination(nav, snackbar, planFocus, openSearch, onOpenList = { id ->
+                        shoppingRequest.value = id?.let { LaunchRequest.Shopping(listId = it) }
+                        nav.navigateToTab(Tab.Shopping)
+                    })
+                }
+            }
             composable<RecipesRoute> { entry ->
                 tabRoot(entry, Tab.Recipes) {
                     RecipesDestination(nav, snackbar, focusSearch.value, onFocusSearchConsume = { focusSearch.value = false })
@@ -223,6 +230,7 @@ fun AromaNavHost(launch: LaunchRequest?, onLaunchConsume: () -> Unit, modifier: 
             }
             composable<EditorRoute> { entry -> task(entry) { EditorDestination(entry.toRoute(), nav) } }
             composable<SettingsRoute> { entry -> pushed(entry) { SettingsDestination(nav) } }
+            composable<HomeEditRoute> { entry -> pushed(entry) { HomeEditDestination(nav, snackbar) } }
             composable<OrganizersRoute> { entry -> pushed(entry) { OrganizersDestination(nav, snackbar) } }
             composable<LicensesRoute> { entry -> pushed(entry) { LicensesScreen(onBack = { nav.popBackStack() }) } }
             composable<AiSettingsRoute> { entry -> pushed(entry) { AiSettingsDestination(nav) } }

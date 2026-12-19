@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ActivityScenario
@@ -26,7 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalDate
 
-/** End-to-end tour: every tab, a recipe and cooking it, the settings, deleting all data. */
+/** End-to-end tour: every tab, a recipe and cooking it, Home and the settings, deleting all data. */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = TestApp::class)
 class AppTourTest {
@@ -37,7 +38,7 @@ class AppTourTest {
     val compose = createEmptyComposeRule()
 
     @Test
-    fun `a tour of every tab, a recipe, cooking and the settings ends with all data deleted, on Home as on a first launch`() = tour()
+    fun `a tour of every tab, a recipe, cooking, Home and the settings ends with all data deleted, on Home as on a first launch`() = tour()
 
     /** With the tabs at the side, the recipe and cook mode in two panes, the collections beside the library and the whole week. */
     @Test
@@ -73,6 +74,20 @@ class AppTourTest {
             tap(hasContentDescription("Leave cooking mode"))
             tap(hasContentDescription("Back"))
 
+            // A cookbook added to Home in the settings shows there.
+            tap(hasContentDescription("Settings"))
+            tap(reads("Home") and hasAnyAncestor(hasScrollAction()))
+            scrollTo(reads("Add section"))
+            tap("Add section")
+            tap("Cookbook")
+            tap("Suppen")
+            gone(reads("New cookbook"))
+            pressBack()
+            gone(reads("Add section"))
+            pressBack()
+            gone(reads("Delete all data"))
+            scrollTo(reads("Suppen"))
+
             tap("Meal plan")
             shows(reads("Linsensuppe"))
             tap("Shopping")
@@ -100,6 +115,14 @@ class AppTourTest {
         compose.waitUntil(WAIT_MILLIS) {
             compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
         }
+
+    private fun gone(matcher: SemanticsMatcher) =
+        compose.waitUntil(WAIT_MILLIS) {
+            compose.onAllNodes(matcher).fetchSemanticsNodes().isEmpty()
+        }
+
+    /** Brings a node of a long list into view, as the list composes only what is near. */
+    private fun scrollTo(matcher: SemanticsMatcher) = compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(matcher)
 
     /** Matches text as read, ignoring the invisible line-break marks. */
     private fun reads(text: String) =

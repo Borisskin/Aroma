@@ -31,7 +31,7 @@ import app.aroma.data.photo.PhotoStore
 import app.aroma.data.repository.RecipeRepository
 import app.aroma.data.repository.type
 import app.aroma.data.settings.AppLanguage
-import app.aroma.data.settings.HomeSection
+import app.aroma.data.settings.HomeLayout
 import app.aroma.data.settings.IngredientsInSteps
 import app.aroma.data.settings.SettingsRepository
 import app.aroma.data.settings.ThemeMode
@@ -442,7 +442,8 @@ class Backups(
             theme = app.themeMode.name,
             dynamicColor = app.dynamicColor,
             language = settings.language.name,
-            hiddenHomeSections = (HomeSection.entries - app.homeSections).map { it.name },
+            hiddenHomeSections = HomeLayout.hidden(app.home),
+            home = app.home.map(HomeLayout::record),
             keepScreenOn = app.keepScreenOn,
             showNextStep = app.showNextStep,
             ingredientsInSteps = app.ingredientsInSteps.name,
@@ -462,9 +463,8 @@ class Backups(
         backup.name?.let { settings.setName(it) }
         backup.theme?.let { named(it, ThemeMode.entries) }?.let { settings.setThemeMode(it) }
         backup.dynamicColor?.let { settings.setDynamicColor(it) }
-        backup.hiddenHomeSections?.let { hidden ->
-            HomeSection.entries.forEach { section -> settings.setHomeSection(section, shown = section.name !in hidden) }
-        }
+        val home = backup.home?.let(HomeLayout::blocks) ?: backup.hiddenHomeSections?.let { HomeLayout.legacy(it.toSet(), null) }
+        home?.let { settings.setHome(it) }
         backup.keepScreenOn?.let { settings.setKeepScreenOn(it) }
         backup.showNextStep?.let { settings.setShowNextStep(it) }
         backup.ingredientsInSteps?.let { named(it, IngredientsInSteps.entries) }?.let { settings.setIngredientsInSteps(it) }

@@ -2,6 +2,7 @@ package app.aroma.feature.recipes
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.aroma.core.model.LONG_AGO_WEEKS
 import app.aroma.core.model.Meal
 import app.aroma.core.model.Organizer
 import app.aroma.core.model.OrganizerKind
@@ -131,8 +132,6 @@ class RecipesViewModel(
     private fun changeFilter(change: (RecipeFilter) -> RecipeFilter) = mutableState.update { it.copy(filter = change(it.filter)) }
 
     private companion object {
-        const val LONG_AGO_WEEKS = 4L
-
         const val SEARCH_SETTLE_MILLIS = 150L
     }
 }

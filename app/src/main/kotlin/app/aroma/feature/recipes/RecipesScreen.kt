@@ -515,5 +515,6 @@ private fun RecipeSort.labelRes() =
         RecipeSort.Name -> R.string.sort_name
         RecipeSort.Rating -> R.string.sort_rating
         RecipeSort.LastMade -> R.string.sort_last_made
+        RecipeSort.MostMade -> R.string.sort_most_made
         RecipeSort.Random -> R.string.sort_random
     }

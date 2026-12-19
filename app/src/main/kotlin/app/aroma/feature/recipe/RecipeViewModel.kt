@@ -19,7 +19,9 @@ import app.aroma.data.repository.MealPlanRepository
 import app.aroma.data.repository.OrganizerRepository
 import app.aroma.data.repository.RecipeRepository
 import app.aroma.data.repository.ShoppingRepository
+import app.aroma.data.settings.HomeKind
 import app.aroma.data.settings.SettingsRepository
+import app.aroma.data.settings.has
 import app.aroma.data.toAromaError
 import app.aroma.feature.editor.RecipeReworks
 import app.aroma.feature.editor.ReworkJob
@@ -134,10 +136,13 @@ class RecipeViewModel(
             mutableState.map { it.recipe }.distinctUntilChanged(),
             organizers,
             shown.flatMapLatest { cookbookRepository.holding(it) },
-        ) { books, recipe, organizers, holding ->
+            settings.settings.map { it.home }.distinctUntilChanged(),
+        ) { books, recipe, organizers, holding, home ->
             if (recipe == null) return@combine null
             val filing = Filing(recipe.categories, recipe.tags)
-            books.map { book -> CookbookChoice.of(book, filing, organizers, held = book.id in holding) }
+            books.map { book ->
+                CookbookChoice.of(book, filing, organizers, held = book.id in holding).copy(onHome = home.has(HomeKind.Cookbook, book.id))
+            }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
     private var filingJob: Job? = null

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,7 +45,6 @@ import app.aroma.data.ai.AiSettingsState
 import app.aroma.data.ai.AiSetup
 import app.aroma.data.backup.BackupStatus
 import app.aroma.data.settings.AppLanguage
-import app.aroma.data.settings.HomeSection
 import app.aroma.data.settings.IngredientsInSteps
 import app.aroma.data.settings.ThemeMode
 import app.aroma.data.sync.SyncStatus
@@ -84,7 +82,6 @@ data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.System,
     val dynamicColor: Boolean = false,
     val dynamicColorAvailable: Boolean = false,
-    val homeSections: Set<HomeSection> = HomeSection.SHOWN_BY_DEFAULT,
     val language: AppLanguage = AppLanguage.System,
     val keepScreenOn: Boolean = true,
     val showNextStep: Boolean = true,
@@ -105,7 +102,7 @@ data class SettingsActions(
     val onNameChange: (String) -> Unit = {},
     val onThemeModeChange: (ThemeMode) -> Unit = {},
     val onDynamicColorChange: (Boolean) -> Unit = {},
-    val onHomeSectionChange: (HomeSection, Boolean) -> Unit = { _, _ -> },
+    val onOpenHome: () -> Unit = {},
     val onLanguageChange: (AppLanguage) -> Unit = {},
     val onKeepScreenOnChange: (Boolean) -> Unit = {},
     val onShowNextStepChange: (Boolean) -> Unit = {},
@@ -128,7 +125,7 @@ data class SettingsActions(
 
 private const val AROMA_REPOSITORY = "https://github.com/hazymorning/Aroma"
 
-private enum class SettingsSheet { Theme, HomeSections, Language, Cooking }
+private enum class SettingsSheet { Theme, Language, Cooking }
 
 /** Groups run in order of importance; deleting all data stands apart at the end. */
 @Composable
@@ -202,8 +199,7 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions, modifier: M
                 SettingsRow(
                     title = stringResource(R.string.settings_home),
                     icon = R.drawable.ic_home,
-                    value = pluralStringResource(R.plurals.settings_home_sections, state.homeSections.size, state.homeSections.size),
-                    onClick = { sheet = SettingsSheet.HomeSections },
+                    onClick = actions.onOpenHome,
                 )
                 Separator(start = SettingsTextEdge)
                 SettingsRow(
@@ -257,10 +253,6 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions, modifier: M
     when (sheet) {
         SettingsSheet.Theme -> {
             ThemeSheet(state, actions) { sheet = null }
-        }
-
-        SettingsSheet.HomeSections -> {
-            HomeSectionsSheet(state.homeSections, actions.onHomeSectionChange) { sheet = null }
         }
 
         SettingsSheet.Language -> {
@@ -469,35 +461,6 @@ private fun ThemeSheet(state: SettingsUiState, actions: SettingsActions, onDismi
         }
     }
 }
-
-/** Stays open while toggling so several sections can be changed at once. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HomeSectionsSheet(shown: Set<HomeSection>, onToggle: (HomeSection, Boolean) -> Unit, onDismiss: () -> Unit) {
-    AromaBottomSheet(onDismiss = onDismiss, title = stringResource(R.string.settings_home), sheetState = rememberFullSheetState()) {
-        Column(Modifier.padding(bottom = Space.s16)) {
-            HomeSection.entries.forEach { section ->
-                val on = section in shown
-                ChoiceRow(
-                    label = stringResource(section.labelRes()),
-                    chosen = on,
-                    modifier = Modifier.toggleable(value = on, role = Role.Checkbox) { onToggle(section, it) },
-                )
-            }
-        }
-    }
-}
-
-private fun HomeSection.labelRes(): Int =
-    when (this) {
-        HomeSection.Today -> R.string.home_today
-        HomeSection.Week -> R.string.home_this_week
-        HomeSection.Shopping -> R.string.home_shopping_list
-        HomeSection.Pantry -> R.string.pantry_title
-        HomeSection.Ideas -> R.string.home_ideas
-        HomeSection.Quick -> R.string.home_quick
-        HomeSection.Newest -> R.string.home_newest
-    }
 
 /** Tapping checks for updates; a found update gets a button that downloads and installs it. */
 @Composable

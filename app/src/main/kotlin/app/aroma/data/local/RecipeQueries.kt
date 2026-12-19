@@ -40,6 +40,19 @@ internal object RecipeQueries {
                     .toInstant()
                     .toEpochMilli()
         }
+        if (query.neverCooked) where += "r.lastCooked IS NULL"
+        query.cookedAtLeast?.let { times ->
+            if (times <= 1) {
+                where += "r.lastCooked IS NOT NULL"
+            } else {
+                where += "$TIMES_COOKED >= ?"
+                args += times
+            }
+        }
+        query.minRating?.let {
+            where += "r.rating IS NOT NULL AND r.rating >= ?"
+            args += it
+        }
         words(query.search).forEach { word ->
             where += "(r.id IN (SELECT recipeId FROM recipe_search WHERE recipe_search MATCH ?) " +
                 "OR r.id IN (SELECT recipeId FROM recipe_search WHERE nameKey LIKE ? ESCAPE '\\'))"
@@ -76,6 +89,7 @@ internal object RecipeQueries {
             when (query.sort) {
                 RecipeSort.Rating -> "r.rating IS NULL, r.rating DESC, r.createdAt DESC"
                 RecipeSort.LastMade -> "r.lastCooked IS NULL, r.lastCooked DESC, r.createdAt DESC"
+                RecipeSort.MostMade -> "$TIMES_COOKED DESC, r.lastCooked IS NULL, r.lastCooked DESC, r.createdAt DESC"
                 RecipeSort.Newest, RecipeSort.Name, RecipeSort.Random -> "r.createdAt DESC"
             }
         val sql =
@@ -121,4 +135,7 @@ internal object RecipeQueries {
     private fun String.likeEscaped(): String = replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
     private val NonWord = Regex("""[^\p{L}\p{N}]+""")
+
+    /** How often a recipe was cooked in Aroma. */
+    private const val TIMES_COOKED = "(SELECT COUNT(*) FROM cooked c WHERE c.recipeId = r.id)"
 }

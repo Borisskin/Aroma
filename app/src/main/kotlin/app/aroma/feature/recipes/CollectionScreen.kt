@@ -40,9 +40,12 @@ import app.aroma.ui.theme.PageMargin
 import app.aroma.ui.theme.PageMaxWidth
 import app.aroma.ui.theme.Space
 
-/** Part of [app.aroma.ui.navigation.CollectionRoute]; navigation looks it up by class name, hence @Keep. */
+/**
+ * Part of [app.aroma.ui.navigation.CollectionRoute]; navigation looks it up by class name, hence @Keep. [Section] is
+ * all the recipes of a section of Home, in its order.
+ */
 @Keep
-enum class CollectionKind { Cookbook, Meal, Saved }
+enum class CollectionKind { Cookbook, Meal, Saved, Section }
 
 data class CollectionActions(
     /** Null beside the collections, which stay in view. */
@@ -51,8 +54,12 @@ data class CollectionActions(
     val onRecipeMenu: (RecipeSummary, IntRect?) -> Unit = { _, _ -> },
     /** Null for collections that cannot be edited, such as meals and the saved recipes. */
     val onEdit: (() -> Unit)? = null,
+    val onToggleHome: () -> Unit = {},
+    /** Files recipes into an empty cookbook; null where its rule decides what it holds. */
+    val onAddRecipes: (() -> Unit)? = null,
 )
 
+/** [onHome] says whether the collection has a section on Home, null where it cannot have one. */
 @Composable
 fun CollectionScreen(
     kind: CollectionKind,
@@ -61,11 +68,20 @@ fun CollectionScreen(
     state: RecipesUiState,
     actions: CollectionActions,
     modifier: Modifier = Modifier,
+    onHome: Boolean? = null,
 ) {
     val list = rememberLazyListState()
     val header = rememberHeaderState()
     val back: (@Composable () -> Unit)? = actions.onBack?.let { onBack -> { BackButton(onBack) } }
     val headActions: @Composable () -> Unit = {
+        onHome?.let { shown ->
+            IconButton(
+                if (shown) R.drawable.ic_home_selected else R.drawable.ic_home,
+                stringResource(if (shown) R.string.home_remove else R.string.home_pin),
+                actions.onToggleHome,
+                place = IconButtonPlace.Header,
+            )
+        }
         actions.onEdit?.let { edit ->
             IconButton(R.drawable.ic_edit, stringResource(R.string.cookbook_edit), edit, place = IconButtonPlace.Header)
         }
@@ -91,6 +107,8 @@ fun CollectionScreen(
                         ) {
                             EmptyState(
                                 text = stringResource(kind.emptyRes()),
+                                actionLabel = actions.onAddRecipes?.let { stringResource(R.string.cookbook_add_recipes) },
+                                onAction = actions.onAddRecipes,
                                 modifier =
                                     Modifier
                                         .animateOpenRow(this)
@@ -159,7 +177,7 @@ private fun Header(
 private fun CollectionKind.labelRes(): Int? =
     when (this) {
         CollectionKind.Cookbook -> R.string.collection_cookbook
-        CollectionKind.Meal, CollectionKind.Saved -> null
+        CollectionKind.Meal, CollectionKind.Saved, CollectionKind.Section -> null
     }
 
 private fun CollectionKind.emptyRes(): Int =
@@ -167,4 +185,5 @@ private fun CollectionKind.emptyRes(): Int =
         CollectionKind.Cookbook -> R.string.cookbook_empty_title
         CollectionKind.Meal -> R.string.recipes_meal_empty_title
         CollectionKind.Saved -> R.string.saved_empty_title
+        CollectionKind.Section -> R.string.collection_empty
     }

@@ -9,7 +9,6 @@ import app.aroma.data.ai.AiSettings
 import app.aroma.data.backup.BackupLog
 import app.aroma.data.repository.RecipeRepository
 import app.aroma.data.settings.AppLanguage
-import app.aroma.data.settings.HomeSection
 import app.aroma.data.settings.IngredientsInSteps
 import app.aroma.data.settings.SettingsRepository
 import app.aroma.data.settings.ThemeMode
@@ -47,7 +46,6 @@ class SettingsViewModel(
                 themeMode = app.themeMode,
                 dynamicColor = app.dynamicColor,
                 dynamicColorAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                homeSections = app.homeSections,
                 language = lang,
                 keepScreenOn = app.keepScreenOn,
                 showNextStep = app.showNextStep,
@@ -69,8 +67,6 @@ class SettingsViewModel(
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { settings.setThemeMode(mode) }
 
     fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { settings.setDynamicColor(enabled) }
-
-    fun setHomeSection(section: HomeSection, shown: Boolean) = viewModelScope.launch { settings.setHomeSection(section, shown) }
 
     fun setKeepScreenOn(enabled: Boolean) = viewModelScope.launch { settings.setKeepScreenOn(enabled) }
 
