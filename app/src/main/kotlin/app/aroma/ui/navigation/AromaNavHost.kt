@@ -230,7 +230,6 @@ fun AromaNavHost(launch: LaunchRequest?, onLaunchConsume: () -> Unit, modifier: 
             }
             composable<EditorRoute> { entry -> task(entry) { EditorDestination(entry.toRoute(), nav) } }
             composable<SettingsRoute> { entry -> pushed(entry) { SettingsDestination(nav) } }
-            composable<HomeEditRoute> { entry -> pushed(entry) { HomeEditDestination(nav, snackbar) } }
             composable<OrganizersRoute> { entry -> pushed(entry) { OrganizersDestination(nav, snackbar) } }
             composable<LicensesRoute> { entry -> pushed(entry) { LicensesScreen(onBack = { nav.popBackStack() }) } }
             composable<AiSettingsRoute> { entry -> pushed(entry) { AiSettingsDestination(nav) } }

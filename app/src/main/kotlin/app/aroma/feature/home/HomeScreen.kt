@@ -1,5 +1,7 @@
 package app.aroma.feature.home
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -11,13 +13,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -69,6 +77,7 @@ import app.aroma.ui.theme.BoxGap
 import app.aroma.ui.theme.EndSpace
 import app.aroma.ui.theme.HeaderGap
 import app.aroma.ui.theme.LocalWindowLayout
+import app.aroma.ui.theme.Motion
 import app.aroma.ui.theme.PageMargin
 import app.aroma.ui.theme.ReadingWidth
 import app.aroma.ui.theme.SectionGap
@@ -200,7 +209,8 @@ data class HomeActions(
     val onOpenCookbooks: () -> Unit = {},
     /** Files recipes into a cookbook from a list of them all. */
     val onAddRecipes: (Cookbook) -> Unit = {},
-    val onCustomize: () -> Unit = {},
+    /** Opens Home's edit mode, at the section of the id given or at the top. */
+    val onCustomize: (String?) -> Unit = {},
 )
 
 /** Order within the day, used to find today's next meal. */
@@ -216,16 +226,48 @@ internal val MealType.hour: Int
 
 /**
  * Home's sections in the order set, each as it is set to look; none repeats a recipe another shows. From 840 dp
- * rows and grids run across the page while the sections between them share two columns.
+ * rows and grids run across the page while the sections between them share two columns. While [editing], the same
+ * sections stand on cards to arrange, with [focus] brought into view.
  */
 @Composable
-fun HomeScreen(state: HomeUiState, actions: HomeActions, modifier: Modifier = Modifier) {
+fun HomeScreen(
+    state: HomeUiState,
+    actions: HomeActions,
+    modifier: Modifier = Modifier,
+    editing: Boolean = false,
+    focus: String? = null,
+    editActions: HomeEditActions = HomeEditActions(),
+) {
     val listState = rememberLazyListState()
-    ScrollToTopFromTab(listState)
-    RaiseTabBarOver(listState)
     // On a short window today's photo leaves room for its name and buttons.
     val photoMax = LocalWindowInfo.current.containerDpSize.height * TODAY_PHOTO_MAX_SHARE
+    Crossfade(editing, modifier.fillMaxSize(), animationSpec = Motion.state(), label = "homeEditing") { edit ->
+        if (edit) {
+            HomeEditMode(state, editActions, focus, photoMax)
+        } else {
+            HomeContent(state, actions, listState, photoMax)
+        }
+    }
+}
+
+@Composable
+private fun HomeContent(
+    state: HomeUiState,
+    actions: HomeActions,
+    listState: LazyListState,
+    photoMax: Dp,
+    modifier: Modifier = Modifier,
+) {
+    ScrollToTopFromTab(listState)
+    RaiseTabBarOver(listState)
     val twoPanes = LocalWindowLayout.current.twoPanes
+    val haptics = LocalHapticFeedback.current
+    // As on a phone's home screen, holding Home where nothing else takes the hold arranges it.
+    val customize by rememberUpdatedState(actions.onCustomize)
+    val hold = { id: String? ->
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        customize(id)
+    }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val panes = if (twoPanes) Panes.even(maxWidth) else null
         val columnWidth = panes?.total ?: ReadingWidth
@@ -239,7 +281,15 @@ fun HomeScreen(state: HomeUiState, actions: HomeActions, modifier: Modifier = Mo
             contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + EndSpace),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            item(key = "header") { HomeHeader(state, actions, Modifier.pageColumn(columnWidth)) }
+            item(key = "header") {
+                HomeHeader(
+                    state,
+                    actions,
+                    Modifier
+                        .then(if (state.hasRecipes) Modifier.holdToCustomize(null, hold) else Modifier)
+                        .pageColumn(columnWidth),
+                )
+            }
             if (state.isLoading) {
                 item(key = "loading") { HomeLoading(panes, photoMax, Modifier.skeletonRow(this).pageColumn(columnWidth)) }
             } else {
@@ -257,6 +307,7 @@ fun HomeScreen(state: HomeUiState, actions: HomeActions, modifier: Modifier = Mo
                                 modifier =
                                     Modifier
                                         .animateRow(this)
+                                        .holdToCustomize(part, hold)
                                         .padding(top = top)
                                         .then(if (part.runsToEdges) Modifier.fillMaxWidth() else Modifier.pageColumn(columnWidth)),
                             )
@@ -270,14 +321,22 @@ fun HomeScreen(state: HomeUiState, actions: HomeActions, modifier: Modifier = Mo
                                     Modifier
                                         .animateRow(this)
                                         .padding(top = top),
-                            ) { part -> HomePartView(part, state, actions, page.copy(columnWidth = panes.start)) }
+                            ) { part ->
+                                HomePartView(
+                                    part,
+                                    state,
+                                    actions,
+                                    page.copy(columnWidth = panes.start),
+                                    Modifier.holdToCustomize(part, hold),
+                                )
+                            }
                         }
                     }
                 }
                 if (state.hasRecipes) {
                     item(key = "customize") {
                         Customize(
-                            actions.onCustomize,
+                            { actions.onCustomize(null) },
                             Modifier
                                 .animateRow(this)
                                 .pageColumn(columnWidth)
@@ -290,6 +349,13 @@ fun HomeScreen(state: HomeUiState, actions: HomeActions, modifier: Modifier = Mo
         StatusBarEdge(scrolled = listState::scrolledBeneath)
     }
 }
+
+/** A long press that no part of the section takes for itself, such as on its title, calls [onHold] with the section. */
+private fun Modifier.holdToCustomize(part: HomePart, onHold: (String?) -> Unit): Modifier =
+    if (part is BlockPart) holdToCustomize(part.key, onHold) else this
+
+private fun Modifier.holdToCustomize(key: String?, onHold: (String?) -> Unit): Modifier =
+    pointerInput(key) { detectTapGestures(onLongPress = { onHold(key) }) }
 
 /** How wide the page's column is, how many cards a row of the grid holds, and how tall today's photo may be. */
 internal data class HomePage(val columnWidth: Dp, val gridColumns: Int, val photoMax: Dp)
@@ -409,7 +475,7 @@ private fun HomeHeader(state: HomeUiState, actions: HomeActions, modifier: Modif
  * Of [sizes], the page title's and the next on the scale, the largest at which [greeting] takes the fewest lines in
  * [width] with every word whole, as titles are set without hyphens; the smallest if a word is too wide even there.
  */
-private fun greetingStyle(measurer: TextMeasurer, greeting: String, sizes: List<TextStyle>, width: Int): TextStyle {
+internal fun greetingStyle(measurer: TextMeasurer, greeting: String, sizes: List<TextStyle>, width: Int): TextStyle {
     val whole = sizes.map { it.copy(hyphens = Hyphens.None) }.filter { measurer.longestWord(greeting, it) <= width }
     if (whole.isEmpty()) return sizes.last()
     val lines = whole.map { it to measurer.measure(greeting.breakable(), it, constraints = Constraints(maxWidth = width)).lineCount }

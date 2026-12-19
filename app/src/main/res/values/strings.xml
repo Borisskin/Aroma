@@ -205,7 +205,15 @@
     <string name="home_to_recipes">Browse recipes</string>
     <string name="home_cookbook_empty">No recipes in it yet</string>
     <string name="cookbook_add_recipes">Add recipes</string>
-    <string name="home_edit_hint">Drag the sections into place. Tap one to change it.</string>
+    <string name="home_edit_hint">Tap a section to change it, or drag it into place.</string>
+    <string name="home_edit_change">Change</string>
+    <string name="home_waits_first">Shows once there are recipes</string>
+    <string name="home_waits_shopping">Shows once there is something to buy</string>
+    <string name="home_waits_pantry">Shows once there are three recipes</string>
+    <string name="home_waits_rating">Shows after you cook something</string>
+    <string name="home_waits_filed">Shows once recipes are in it</string>
+    <string name="home_waits_cookbooks">Shows once there is a cookbook</string>
+    <string name="home_waits_recipes">Shows once enough recipes fit</string>
     <string name="home_edit_add">Add section</string>
     <string name="home_edit_empty">Home is empty</string>
     <string name="home_edit_reset">Reset</string>
@@ -652,7 +660,6 @@
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_dynamic_color">Colors from your wallpaper</string>
-    <string name="settings_home">Home</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_system">System</string>
     <string name="settings_language_german">Deutsch</string>
@@ -896,10 +903,6 @@
     <plurals name="plan_past_dishes">
         <item quantity="one">%1$d\u00A0dish</item>
         <item quantity="other">%1$d\u00A0dishes</item>
-    </plurals>
-    <plurals name="settings_home_sections">
-        <item quantity="one">%d section</item>
-        <item quantity="other">%d sections</item>
     </plurals>
     <plurals name="settings_recipes_here">
         <item quantity="one">%d recipe on this device</item>

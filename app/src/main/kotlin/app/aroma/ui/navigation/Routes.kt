@@ -56,10 +56,6 @@ data class EditorRoute(val id: String, val fresh: Boolean = false)
 @Serializable
 data object SettingsRoute
 
-/** Choosing Home's sections, their order and their looks. */
-@Serializable
-data object HomeEditRoute
-
 /** Managing categories and tags. */
 @Serializable
 data object OrganizersRoute

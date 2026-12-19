@@ -102,7 +102,6 @@ data class SettingsActions(
     val onNameChange: (String) -> Unit = {},
     val onThemeModeChange: (ThemeMode) -> Unit = {},
     val onDynamicColorChange: (Boolean) -> Unit = {},
-    val onOpenHome: () -> Unit = {},
     val onLanguageChange: (AppLanguage) -> Unit = {},
     val onKeepScreenOnChange: (Boolean) -> Unit = {},
     val onShowNextStepChange: (Boolean) -> Unit = {},
@@ -194,12 +193,6 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions, modifier: M
                     icon = R.drawable.ic_contrast,
                     value = stringResource(state.themeMode.labelRes()),
                     onClick = { sheet = SettingsSheet.Theme },
-                )
-                Separator(start = SettingsTextEdge)
-                SettingsRow(
-                    title = stringResource(R.string.settings_home),
-                    icon = R.drawable.ic_home,
-                    onClick = actions.onOpenHome,
                 )
                 Separator(start = SettingsTextEdge)
                 SettingsRow(

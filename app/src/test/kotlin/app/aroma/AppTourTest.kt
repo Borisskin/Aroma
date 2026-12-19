@@ -1,9 +1,11 @@
 package app.aroma
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.isDialog
@@ -12,6 +14,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ActivityScenario
@@ -74,18 +77,17 @@ class AppTourTest {
             tap(hasContentDescription("Leave cooking mode"))
             tap(hasContentDescription("Back"))
 
-            // A cookbook added to Home in the settings shows there.
-            tap(hasContentDescription("Settings"))
-            tap(reads("Home") and hasAnyAncestor(hasScrollAction()))
-            scrollTo(reads("Add section"))
+            // Home is arranged where it stands: a cookbook added there shows on Home once done.
+            scrollToEnd()
+            tap("Customize Home")
+            gone(reads("Customize Home") and hasClickAction())
+            scrollToEnd()
             tap("Add section")
             tap("Cookbook")
             tap("Suppen")
             gone(reads("New cookbook"))
-            pressBack()
+            tap("Done")
             gone(reads("Add section"))
-            pressBack()
-            gone(reads("Delete all data"))
             scrollTo(reads("Suppen"))
 
             tap("Meal plan")
@@ -124,6 +126,10 @@ class AppTourTest {
     /** Brings a node of a long list into view, as the list composes only what is near. */
     private fun scrollTo(matcher: SemanticsMatcher) = compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(matcher)
 
+    /** Scrolls the page to its end, where its last row stands clear of the tab bar, as a thumb would. */
+    private fun scrollToEnd() =
+        compose.onAllNodes(hasScrollAction()).onFirst().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, SCROLL_TO_END) }
+
     /** Matches text as read, ignoring the invisible line-break marks. */
     private fun reads(text: String) =
         SemanticsMatcher("reads '$text'") { node ->
@@ -134,6 +140,7 @@ class AppTourTest {
     private companion object {
         const val RECIPES = 40
         const val WAIT_MILLIS = 5_000L
+        const val SCROLL_TO_END = 100_000f
         const val INVISIBLE = "​⁠"
     }
 }

@@ -7,9 +7,7 @@ import app.aroma.core.model.RecipeSummary
 import app.aroma.data.AromaError
 import app.aroma.data.attempt
 import app.aroma.data.repository.CookbookRepository
-import app.aroma.data.repository.OrganizerRepository
 import app.aroma.data.repository.RecipeRepository
-import app.aroma.data.repository.ShoppingRepository
 import app.aroma.data.settings.HomeBlock
 import app.aroma.data.settings.HomeKind
 import app.aroma.data.settings.HomeLayout
@@ -22,25 +20,12 @@ import app.aroma.data.settings.restoring
 import app.aroma.data.toAromaError
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
-
-data class HomeEditUiState(
-    /** Home's sections in their order, but for those whose cookbook, category or tag is gone. */
-    val blocks: List<HomeBlock> = emptyList(),
-    val sources: HomeSources = HomeSources(),
-    val isLoading: Boolean = true,
-)
 
 sealed interface HomeEditEvent {
     /** [index] is where [block] stood, for putting it back. */
@@ -52,22 +37,13 @@ sealed interface HomeEditEvent {
     data class Failed(val error: AromaError) : HomeEditEvent
 }
 
-/** Every change is saved at once, so Home is as set here whenever it is shown. */
+/** Changes Home's sections from its edit mode; every change is kept at once, so Home shows it straight away. */
 class HomeEditViewModel(
     private val settings: SettingsRepository,
     private val recipes: RecipeRepository,
     private val cookbooks: CookbookRepository,
-    organizers: OrganizerRepository,
-    shopping: ShoppingRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
-    val state: StateFlow<HomeEditUiState> =
-        combine(
-            settings.settings.map { it.home }.distinctUntilChanged(),
-            combine(cookbooks.cookbooks(), organizers.organizers(), shopping.lists(), ::HomeSources),
-        ) { blocks, sources -> HomeEditUiState(blocks.filter(sources::has), sources, isLoading = false) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS), HomeEditUiState())
-
     private val outbox = Channel<HomeEditEvent>(Channel.BUFFERED)
     val events: Flow<HomeEditEvent> = outbox.receiveAsFlow()
 
@@ -123,9 +99,4 @@ class HomeEditViewModel(
         block.copy(order = HomeOrder.Own).feed(LocalDate.now(clock))?.let { recipes.recipes(it) } ?: flowOf(emptyList())
 
     private fun change(change: (List<HomeBlock>) -> List<HomeBlock>) = viewModelScope.launch { settings.changeHome(change) }
-
-    private companion object {
-        /** Keeps reading through a turn of the device. */
-        const val STOP_AFTER_MILLIS = 5_000L
-    }
 }

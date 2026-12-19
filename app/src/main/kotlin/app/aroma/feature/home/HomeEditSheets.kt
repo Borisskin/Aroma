@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -106,8 +108,8 @@ private val Catalog =
 private val HomeKind.asksSource: Boolean get() = sourced || this == HomeKind.Shopping
 
 /**
- * Every kind of section, each with what it shows; one already on Home says so. A cookbook, category, tag or shopping
- * list is chosen next, in the same sheet, and a new cookbook can be made there.
+ * Every kind of section Home can take, each with what it shows. A cookbook, category, tag or shopping list is chosen
+ * next, in the same sheet, and a new cookbook can be made there.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -163,35 +165,29 @@ internal fun HomeAddSheet(
     }
 }
 
+/** Only what Home can take: a kind it has once already is left out, and so is a group with nothing left. */
 @Composable
 private fun Kinds(blocks: List<HomeBlock>, onPick: (HomeKind) -> Unit) {
+    val groups = Catalog.map { (group, kinds) -> group to kinds.filterNot { it.once && blocks.has(it) } }.filter { it.second.isNotEmpty() }
     Column {
-        Catalog.forEachIndexed { index, (group, kinds) -> KindGroup(stringResource(group), kinds, blocks, onPick, first = index == 0) }
+        groups.forEachIndexed { index, (group, kinds) -> KindGroup(stringResource(group), kinds, onPick, first = index == 0) }
     }
 }
 
 @Composable
-private fun KindGroup(
-    label: String,
-    kinds: List<HomeKind>,
-    blocks: List<HomeBlock>,
-    onPick: (HomeKind) -> Unit,
-    first: Boolean,
-) {
+private fun KindGroup(label: String, kinds: List<HomeKind>, onPick: (HomeKind) -> Unit, first: Boolean) {
     Column {
         GroupHead(
             text = label,
             modifier = Modifier.padding(start = PageMargin, end = PageMargin, top = if (first) 0.dp else Space.s24),
         )
         kinds.forEach { kind ->
-            val present = kind.once && blocks.has(kind)
             SettingsRow(
                 title = stringResource(kind.nameRes()),
                 icon = kind.icon(),
-                description = stringResource(if (present) R.string.home_already else kind.aboutRes()),
-                onClick = if (present) null else ({ onPick(kind) }),
+                description = stringResource(kind.aboutRes()),
+                onClick = { onPick(kind) },
                 chevron = kind.asksSource,
-                titleColor = if (present) AromaTheme.colors.inkSecondary else AromaTheme.colors.ink,
                 modifier = Modifier.padding(horizontal = PageMargin - BoxPadding),
             )
         }
@@ -248,39 +244,35 @@ private fun Sources(
 
 /**
  * What can be changed about a section: its name, its look, the order of its recipes and the shopping list it shows.
- * Saved together; the order by hand is set in a sheet of its own, which [onArrange] opens after saving the rest.
+ * A choice shows on Home at once, behind the sheet, and the name once the keyboard is done or the sheet closes. The
+ * order by hand is set in a sheet of its own, which [onArrange] opens.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HomeBlockSheet(
     block: HomeBlock,
     sources: HomeSources,
-    onSave: (HomeBlock) -> Unit,
+    onChange: (HomeBlock) -> Unit,
     onArrange: (HomeBlock) -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberFullSheetState()
     val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
     val kind = block.kind
     val fallback = block.defaultTitle(sources)
     var name by rememberSaveable(block.id) { mutableStateOf(block.title.orEmpty()) }
-    var look by rememberSaveable(block.id) { mutableStateOf(block.look) }
-    var order by rememberSaveable(block.id) { mutableStateOf(block.order) }
-    var list by rememberSaveable(block.id) { mutableStateOf(block.source) }
-    val draft = {
-        block.copy(
-            title = HomeLayout.titleOf(name)?.takeIf { it != fallback },
-            look = look,
-            order = order,
-            source = if (kind == HomeKind.Shopping) list else block.source,
-        )
-    }
+    // A name like the section's own goes back to following it, in another language or after a cookbook is renamed.
+    val named = { block.copy(title = HomeLayout.titleOf(name)?.takeIf { it != fallback }) }
+    val keepName = { named().let { if (it.title != block.title) onChange(it) } }
     // Today and the rating prompt show no name of their own.
-    val named = kind != HomeKind.Today && kind != HomeKind.Rating
-    val editable = named || kind.looks.size > 1 || kind.ordered || kind == HomeKind.Shopping
+    val titled = kind != HomeKind.Today && kind != HomeKind.Rating
     AromaBottomSheet(
-        onDismiss = onDismiss,
+        onDismiss = {
+            keepName()
+            onDismiss()
+        },
         title = block.shownTitle(sources),
         sheetState = sheetState,
         meta = { Text(stringResource(kind.aboutRes()), style = AromaTheme.type.bodySmall) },
@@ -288,21 +280,8 @@ internal fun HomeBlockSheet(
             IconButton(R.drawable.ic_delete, stringResource(R.string.home_remove), { scope.hideThen(sheetState, onRemove) })
         },
     ) {
-        SheetGroups(
-            button =
-                if (editable) {
-                    {
-                        PrimaryButton(
-                            text = stringResource(R.string.action_save),
-                            onClick = { scope.hideThen(sheetState) { onSave(draft()) } },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                } else {
-                    null
-                },
-        ) {
-            if (named) {
+        SheetGroups {
+            if (titled) {
                 SheetGroup(stringResource(R.string.home_block_name)) {
                     LabeledTextField(
                         value = name,
@@ -311,6 +290,11 @@ internal fun HomeBlockSheet(
                         placeholder = fallback,
                         modifier = Modifier.padding(horizontal = PageMargin),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                        keyboardActions =
+                            KeyboardActions(onDone = {
+                                keepName()
+                                focus.clearFocus()
+                            }),
                     )
                 }
             }
@@ -318,21 +302,21 @@ internal fun HomeBlockSheet(
                 SheetGroup(stringResource(R.string.home_block_look)) {
                     ChoicePills(
                         options = kind.looks.map { stringResource(it.labelRes() ?: kind.nameRes()) },
-                        selectedIndex = kind.looks.indexOf(look),
-                        onSelect = { look = kind.looks[it] },
+                        selectedIndex = kind.looks.indexOf(block.look),
+                        onSelect = { onChange(named().copy(look = kind.looks[it])) },
                     )
                 }
             }
             if (kind.ordered) {
                 SheetGroup(
                     title = stringResource(R.string.home_block_order),
-                    actionLabel = if (order == HomeOrder.Own) stringResource(R.string.home_block_arrange) else null,
-                    onAction = { scope.hideThen(sheetState) { onArrange(draft()) } },
+                    actionLabel = if (block.order == HomeOrder.Own) stringResource(R.string.home_block_arrange) else null,
+                    onAction = { scope.hideThen(sheetState) { onArrange(named()) } },
                 ) {
                     ChoicePills(
                         options = HomeOrder.entries.map { stringResource(it.labelRes()) },
-                        selectedIndex = HomeOrder.entries.indexOf(order),
-                        onSelect = { order = HomeOrder.entries[it] },
+                        selectedIndex = HomeOrder.entries.indexOf(block.order),
+                        onSelect = { onChange(named().copy(order = HomeOrder.entries[it])) },
                     )
                 }
             }
@@ -341,8 +325,8 @@ internal fun HomeBlockSheet(
                 SheetGroup(stringResource(R.string.home_shopping_list)) {
                     ChoicePills(
                         options = listOf(stringResource(R.string.home_list_current)) + sources.lists.map { it.name },
-                        selectedIndex = lists.indexOf(list).coerceAtLeast(0),
-                        onSelect = { list = lists[it] },
+                        selectedIndex = lists.indexOf(block.source).coerceAtLeast(0),
+                        onSelect = { onChange(named().copy(source = lists[it])) },
                     )
                 }
             }

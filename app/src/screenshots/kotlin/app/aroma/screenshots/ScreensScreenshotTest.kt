@@ -25,8 +25,10 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToKeyAction
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -94,9 +96,6 @@ import app.aroma.feature.home.HomeActions
 import app.aroma.feature.home.HomeAddSheet
 import app.aroma.feature.home.HomeArrangeSheet
 import app.aroma.feature.home.HomeBlockSheet
-import app.aroma.feature.home.HomeEditActions
-import app.aroma.feature.home.HomeEditScreen
-import app.aroma.feature.home.HomeEditUiState
 import app.aroma.feature.home.HomeScreen
 import app.aroma.feature.home.HomeSources
 import app.aroma.feature.home.HomeUiState
@@ -410,33 +409,48 @@ class ScreensScreenshotTest(private val look: Look) : ScreenshotTest() {
     @Test
     fun homeOwnWhole() = shootWhole("home_own") { TabFrame(Tab.Home) { HomeScreen(homeOwn, HomeActions()) } }
 
-    /** Home's sections in the settings, a renamed cookbook among them. */
-    private fun homeEditPage(): @Composable () -> Unit =
-        {
-            val blocks = HomeLayout.DEFAULT.take(2) + treats + HomeLayout.DEFAULT.drop(2) + HomeLayout.standard(HomeKind.Saved)
-            PushedFrame(Tab.Home) {
-                HomeEditScreen(HomeEditUiState(blocks = blocks, sources = homeSources, isLoading = false), HomeEditActions())
-            }
-        }
+    /** Home arranged where it stands: the sections set by hand, and one with nothing to show yet. */
+    private val homeEditing
+        get() = homeOwn.let { it.copy(blocks = it.blocks + HomeBlock("toprated", HomeKind.TopRated)) }
+
+    private fun homeEditPage(): @Composable () -> Unit = { TabFrame(Tab.Home) { HomeScreen(homeEditing, HomeActions(), editing = true) } }
 
     @Test
     @InWindows
     fun homeEdit() = shoot("home_edit", content = homeEditPage())
 
-    /** Adding a section: what each shows, and those Home has once already. */
+    @Test
+    fun homeEditWhole() = shootWhole("home_edit", content = homeEditPage())
+
+    /** A card held and dragged halfway down: it lifts with its shadow over the cards it passes. */
+    @Test
+    fun homeEditDrag() =
+        shoot(
+            "home_edit_drag",
+            interact = {
+                composeRule.onAllNodes(hasContentDescription(t("Heute", "Today"), substring = true)).onFirst().performTouchInput {
+                    down(center)
+                    advanceEventTime(HOLD_MILLIS)
+                    moveBy(Offset(0f, height * 0.8f))
+                }
+            },
+            content = homeEditPage(),
+        )
+
+    /** Adding a section: only what Home can take, each with what it shows. */
     @Test
     fun homeAdd() =
         shoot("home_add") {
             homeEditPage()()
-            HomeAddSheet(HomeLayout.DEFAULT, homeSources, onAdd = { _, _ -> }, onNewCookbook = {}, onDismiss = {})
+            HomeAddSheet(homeEditing.blocks, homeSources, onAdd = { _, _ -> }, onNewCookbook = {}, onDismiss = {})
         }
 
-    /** A section's name, look and order, its own order set by hand. */
+    /** A section's name, look and order, its own order set by hand; a choice shows on Home behind it at once. */
     @Test
     fun homeBlock() =
         shoot("home_block") {
             homeEditPage()()
-            HomeBlockSheet(treats, homeSources, onSave = {}, onArrange = {}, onRemove = {}, onDismiss = {})
+            HomeBlockSheet(treats, homeSources, onChange = {}, onArrange = {}, onRemove = {}, onDismiss = {})
         }
 
     /** The recipes of a section in the order Home shows them. */

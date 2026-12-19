@@ -3,7 +3,7 @@
 ## 1.6.0 – 2026-12-19
 
 **New**
-- Home's sections can be moved, renamed and shown in other ways
+- Home's sections can be moved, renamed and shown in other ways, on Home itself instead of in the settings
 - More sections for Home, such as dishes not cooked in a while
 - Cookbooks and saved recipes on Home, in an order set by hand
 - Recipes can be added to an empty cookbook from its page

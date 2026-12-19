@@ -79,13 +79,13 @@ import app.aroma.feature.home.HomeArrangeSheet
 import app.aroma.feature.home.HomeBlockSheet
 import app.aroma.feature.home.HomeEditActions
 import app.aroma.feature.home.HomeEditEvent
-import app.aroma.feature.home.HomeEditScreen
 import app.aroma.feature.home.HomeEditViewModel
 import app.aroma.feature.home.HomeEvent
 import app.aroma.feature.home.HomePinEvent
 import app.aroma.feature.home.HomePinViewModel
 import app.aroma.feature.home.HomeScreen
 import app.aroma.feature.home.HomeSectionViewModel
+import app.aroma.feature.home.HomeUiState
 import app.aroma.feature.home.HomeViewModel
 import app.aroma.feature.home.shownTitle
 import app.aroma.feature.home.titleIn
@@ -176,10 +176,14 @@ fun HomeDestination(
     onOpenList: (String?) -> Unit,
 ) {
     val vm = aromaViewModel { HomeViewModel(recipes, organizers, mealPlans, shopping, settings, ratingReminder, cookbooks) }
+    val edit = aromaViewModel { HomeEditViewModel(settings, recipes, cookbooks) }
     val state by vm.state.collectAsStateWithLifecycle()
     val menu = remember { RecipeMenuState() }
     val resources = LocalResources.current
     var filling by rememberSaveable { mutableStateOf<String?>(null) }
+    // Home is arranged where it stands; leaving it ends that.
+    var editing by remember { mutableStateOf(false) }
+    var focus by remember { mutableStateOf<String?>(null) }
     // Items ticked off on Home stay in view, struck through, until Home is left.
     DisposableEffect(vm) { onDispose(vm::forgetTicked) }
     LaunchedEffect(vm) {
@@ -234,11 +238,107 @@ fun HomeDestination(
                 onOpenCookbook = { nav.navigate(CollectionRoute(CollectionKind.Cookbook, it.name, it.id, it.description)) },
                 onOpenCookbooks = { nav.navigate(CookbooksRoute) },
                 onAddRecipes = { filling = it.id },
-                onCustomize = { nav.navigate(HomeEditRoute) },
+                onCustomize = { id ->
+                    focus = id
+                    editing = true
+                },
             ),
+        editing = editing,
+        focus = focus,
+        editActions = homeEditing(state, edit, snackbar, onDone = { editing = false }),
     )
     RecipeMenu(menu, nav, snackbar)
     filling?.let { id -> FillCookbook(id, snackbar, onClose = { filling = null }) }
+}
+
+/**
+ * What Home's edit mode does, and the sheets it opens: the kinds of section to add, what can be changed about one, and
+ * the order of a section's recipes. Taking a section off or setting Home back can be undone.
+ */
+@Composable
+private fun homeEditing(state: HomeUiState, edit: HomeEditViewModel, snackbar: SnackbarHostState, onDone: () -> Unit): HomeEditActions {
+    val resources = LocalResources.current
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    var arranging by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(edit) {
+        edit.events.collect { event ->
+            when (event) {
+                is HomeEditEvent.Removed -> {
+                    val name = event.block.titleIn(state.sources, resources)
+                    showUndo(
+                        snackbar,
+                        resources,
+                        resources.getString(R.string.home_removed, name),
+                    ) { edit.restore(event.block, event.index) }
+                }
+
+                is HomeEditEvent.Reset -> {
+                    showUndo(snackbar, resources, R.string.home_edit_was_reset) { edit.undoReset(event.before) }
+                }
+
+                is HomeEditEvent.Failed -> {
+                    launch { snackbar.showSnackbar(resources.getString(event.error.titleRes())) }
+                }
+            }
+        }
+    }
+    val shown = state.blocks.filter(state.sources::has)
+    if (adding) {
+        HomeAddSheet(
+            blocks = shown,
+            sources = state.sources,
+            onAdd = { kind, source ->
+                adding = false
+                edit.add(kind, source)
+            },
+            onNewCookbook = { name ->
+                adding = false
+                edit.addCookbook(name)
+            },
+            onDismiss = { adding = false },
+        )
+    }
+    shown.firstOrNull { it.id == opened }?.let { block ->
+        // Keeps the order set by hand, which only its own sheet changes.
+        val keep: (HomeBlock) -> Unit = { changed ->
+            edit.change(block.id) { it.copy(title = changed.title, look = changed.look, order = changed.order, source = changed.source) }
+        }
+        HomeBlockSheet(
+            block = block,
+            sources = state.sources,
+            onChange = keep,
+            onArrange = { changed ->
+                opened = null
+                keep(changed.copy(order = HomeOrder.Own))
+                arranging = block.id
+            },
+            onRemove = {
+                opened = null
+                edit.remove(block.id)
+            },
+            onDismiss = { opened = null },
+        )
+    }
+    shown.firstOrNull { it.id == arranging }?.let { block ->
+        val members by remember(block.id) { edit.members(block) }.collectAsStateWithLifecycle(null)
+        members?.let { recipes ->
+            HomeArrangeSheet(
+                title = block.shownTitle(state.sources),
+                recipes = recipes,
+                onOrder = { edit.arrange(block.id, it) },
+                onDismiss = { arranging = null },
+            )
+        }
+    }
+    return HomeEditActions(
+        onDone = onDone,
+        onOrder = edit::order,
+        onOpen = { opened = it.id },
+        onRemove = { edit.remove(it.id) },
+        onAdd = { adding = true },
+        onReset = edit::reset,
+    )
 }
 
 /** [focusSearch] is a one-shot request to focus the search field. */
@@ -1149,7 +1249,6 @@ fun SettingsDestination(nav: NavController) {
                 onNameChange = vm::setName,
                 onThemeModeChange = vm::setThemeMode,
                 onDynamicColorChange = vm::setDynamicColor,
-                onOpenHome = { nav.navigate(HomeEditRoute) },
                 onLanguageChange = vm::setLanguage,
                 onKeepScreenOnChange = vm::setKeepScreenOn,
                 onShowNextStepChange = vm::setShowNextStep,
@@ -1170,96 +1269,6 @@ fun SettingsDestination(nav: NavController) {
                 onDeleteAll = appContainer()::deleteAllData,
             ),
     )
-}
-
-/** Home's sections: their order, what each shows and how, which ones there are; every change is kept at once. */
-@Composable
-fun HomeEditDestination(nav: NavController, snackbar: SnackbarHostState) {
-    val vm = aromaViewModel { HomeEditViewModel(settings, recipes, cookbooks, organizers, shopping) }
-    val state by vm.state.collectAsStateWithLifecycle()
-    val resources = LocalResources.current
-    var adding by rememberSaveable { mutableStateOf(false) }
-    var opened by rememberSaveable { mutableStateOf<String?>(null) }
-    var arranging by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(vm) {
-        vm.events.collect { event ->
-            when (event) {
-                is HomeEditEvent.Removed -> {
-                    val name = event.block.titleIn(vm.state.value.sources, resources)
-                    showUndo(snackbar, resources, resources.getString(R.string.home_removed, name)) { vm.restore(event.block, event.index) }
-                }
-
-                is HomeEditEvent.Reset -> {
-                    showUndo(snackbar, resources, R.string.home_edit_was_reset) { vm.undoReset(event.before) }
-                }
-
-                is HomeEditEvent.Failed -> {
-                    launch { snackbar.showSnackbar(resources.getString(event.error.titleRes())) }
-                }
-            }
-        }
-    }
-    HomeEditScreen(
-        state = state,
-        actions =
-            HomeEditActions(
-                onBack = { nav.popBackStack() },
-                onOrder = vm::order,
-                onOpen = { opened = it.id },
-                onAdd = { adding = true },
-                onReset = vm::reset,
-            ),
-    )
-    if (adding) {
-        HomeAddSheet(
-            blocks = state.blocks,
-            sources = state.sources,
-            onAdd = { kind, source ->
-                adding = false
-                vm.add(kind, source)
-            },
-            onNewCookbook = { name ->
-                adding = false
-                vm.addCookbook(name)
-            },
-            onDismiss = { adding = false },
-        )
-    }
-    state.blocks.firstOrNull { it.id == opened }?.let { block ->
-        // Keeps the order set by hand, which only its own sheet changes.
-        val keep = { saved: HomeBlock ->
-            vm.change(block.id) { it.copy(title = saved.title, look = saved.look, order = saved.order, source = saved.source) }
-        }
-        HomeBlockSheet(
-            block = block,
-            sources = state.sources,
-            onSave = { saved ->
-                opened = null
-                keep(saved)
-            },
-            onArrange = { saved ->
-                opened = null
-                keep(saved.copy(order = HomeOrder.Own))
-                arranging = block.id
-            },
-            onRemove = {
-                opened = null
-                vm.remove(block.id)
-            },
-            onDismiss = { opened = null },
-        )
-    }
-    state.blocks.firstOrNull { it.id == arranging }?.let { block ->
-        val members by remember(block.id) { vm.members(block) }.collectAsStateWithLifecycle(null)
-        members?.let { recipes ->
-            HomeArrangeSheet(
-                title = block.shownTitle(state.sources),
-                recipes = recipes,
-                onOrder = { vm.arrange(block.id, it) },
-                onDismiss = { arranging = null },
-            )
-        }
-    }
 }
 
 @Composable

@@ -202,7 +202,15 @@
     <string name="home_to_recipes">Rezepte ansehen</string>
     <string name="home_cookbook_empty">Noch keine Rezepte darin</string>
     <string name="cookbook_add_recipes">Rezepte hinzufügen</string>
-    <string name="home_edit_hint">Zieh die Bereiche an ihren Platz. Tipp einen an, um ihn zu ändern.</string>
+    <string name="home_edit_hint">Tipp einen Bereich an, um ihn zu ändern, oder zieh ihn an seinen Platz.</string>
+    <string name="home_edit_change">Ändern</string>
+    <string name="home_waits_first">Zeigt sich, sobald es Rezepte gibt</string>
+    <string name="home_waits_shopping">Zeigt sich, sobald etwas auf der Liste steht</string>
+    <string name="home_waits_pantry">Zeigt sich ab drei Rezepten</string>
+    <string name="home_waits_rating">Zeigt sich, wenn du etwas gekocht hast</string>
+    <string name="home_waits_filed">Zeigt sich, sobald Rezepte darin sind</string>
+    <string name="home_waits_cookbooks">Zeigt sich, sobald es ein Kochbuch gibt</string>
+    <string name="home_waits_recipes">Zeigt sich, sobald genug Rezepte passen</string>
     <string name="home_edit_add">Bereich hinzufügen</string>
     <string name="home_edit_empty">Die Startseite ist leer</string>
     <string name="home_edit_reset">Zurücksetzen</string>
@@ -643,7 +651,6 @@
     <string name="settings_theme_light">Hell</string>
     <string name="settings_theme_dark">Dunkel</string>
     <string name="settings_dynamic_color">Farben vom Hintergrundbild</string>
-    <string name="settings_home">Startseite</string>
     <string name="settings_language">Sprache</string>
     <string name="settings_language_system">System</string>
     <string name="settings_language_german">Deutsch</string>
@@ -886,10 +893,6 @@
     <plurals name="plan_past_dishes">
         <item quantity="one">%1$d\u00A0Gericht</item>
         <item quantity="other">%1$d\u00A0Gerichte</item>
-    </plurals>
-    <plurals name="settings_home_sections">
-        <item quantity="one">%d Bereich</item>
-        <item quantity="other">%d Bereiche</item>
     </plurals>
     <plurals name="settings_recipes_here">
         <item quantity="one">%d Rezept auf diesem Gerät</item>
