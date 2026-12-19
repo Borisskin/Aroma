@@ -27,6 +27,7 @@ Aroma is a free, open-source recipe manager for Android, with no ads, no trackin
 <br>
 
 - Home shows what's planned and ideas that suit the time of day
+- You can move, rename and restyle Home's sections and add your own, such as a cookbook of favorite dishes
 - "What can I cook?" shows which recipes you can make with what you have
 - Cooking mode goes one step at a time in large type and shows what each step needs
 - Timers start from a step and ring even when the screen is off

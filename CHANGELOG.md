@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.0 – 2026-12-19
+
+**New**
+- Home's sections can be moved, renamed and shown in other ways
+- More sections for Home, such as dishes not cooked in a while
+- Cookbooks and saved recipes on Home, in an order set by hand
+- Recipes can be added to an empty cookbook from its page
+
+**Better**
+- Recipes can also be sorted by how often they were cooked
+
 ## 1.5.0 – 2026-12-08
 
 **New**
