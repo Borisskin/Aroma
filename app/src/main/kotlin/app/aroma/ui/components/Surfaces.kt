@@ -120,7 +120,7 @@ fun AromaBottomSheet(
     title: String,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberFullSheetState(),
-    titleStyle: TextStyle = AromaTheme.type.section,
+    titleStyle: TextStyle = AromaTheme.type.feature,
     meta: (@Composable () -> Unit)? = null,
     titleAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,

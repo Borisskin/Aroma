@@ -19,8 +19,11 @@ import app.aroma.R
 /** Newsreader at optical size 34, for titles and large figures. */
 private val SerifDisplay = FontFamily(Font(R.font.newsreader_display, FontWeight.Normal))
 
-/** Newsreader at optical size 22, for section titles and the collapsed header. */
+/** Newsreader at optical size 22, for a recipe named large and the collapsed header. */
 private val SerifSubhead = FontFamily(Font(R.font.newsreader_subhead, FontWeight.Normal))
+
+/** Newsreader at optical size 22 in semibold, so section titles head what follows them, photos and names included. */
+private val SerifSubheadStrong = FontFamily(Font(R.font.newsreader_subhead_semibold, FontWeight.SemiBold))
 
 /** Newsreader at optical size 17, for names in cards and rows; italic for headnotes and groups. */
 private val SerifText =
@@ -44,7 +47,8 @@ const val TABULAR = "tnum"
 
 /**
  * Serif for names and titles, sans for UI, never all caps or tracked out. One scale of six sizes, 13, 15, 17, 22, 28
- * and 34 sp; only the tab labels, at 12 as on Android, and cook mode's step number stand off it.
+ * and 34 sp; only the tab labels, at 12 as on Android, and cook mode's step number stand off it. The serif is regular
+ * but for section titles, set in semibold so a page's sections read at a glance.
  * The sans has two weights, medium only for what acts, for the heads of boxes and groups and for what is chosen.
  * Every role hyphenates in the reader's language; titles balance their lines.
  */
@@ -57,10 +61,11 @@ class AromaTypography(colors: AromaColors, private val locale: LocaleList) {
         color: Color = Color.Unspecified,
         tracking: Double = 0.0,
         italic: Boolean = false,
+        weight: FontWeight = FontWeight.Normal,
     ) = TextStyle(
         color = color,
         fontFamily = family,
-        fontWeight = FontWeight.Normal,
+        fontWeight = weight,
         fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
         fontSize = size.sp,
         lineHeight = lineHeight.sp,
@@ -96,8 +101,11 @@ class AromaTypography(colors: AromaColors, private val locale: LocaleList) {
     /** Title on the recipe page, and Home's greeting where the page title's size would crowd it. */
     val recipeTitle = title(SerifDisplay, 28, 34, tracking = -0.005)
 
-    /** Section titles, and the recipe in the Today box. */
-    val section = title(SerifSubhead, 22, 28)
+    /** Section titles, the one serif set in semibold: they head what follows them. */
+    val section = title(SerifSubheadStrong, 22, 28, weight = FontWeight.SemiBold)
+
+    /** A recipe named large, in the Today box and in a section of one large photo, and sheet titles. */
+    val feature = title(SerifSubhead, 22, 28)
 
     /** Recipe names in cards, rows and the plan. */
     val cardTitle = title(SerifText, 17, 22)
@@ -114,10 +122,10 @@ class AromaTypography(colors: AromaColors, private val locale: LocaleList) {
     val numeral = title(SerifDisplay, 28, 32).tabular()
 
     /** Collapsed header title. */
-    val barTitle = section
+    val barTitle = feature
 
     /** The user's initial on Home's settings button. */
-    val monogram = section
+    val monogram = feature
 
     /** The user's initial at the top of the settings page. */
     val monogramLarge = title(SerifDisplay, 28, 32)

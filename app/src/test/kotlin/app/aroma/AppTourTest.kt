@@ -77,10 +77,10 @@ class AppTourTest {
             tap(hasContentDescription("Leave cooking mode"))
             tap(hasContentDescription("Back"))
 
-            // Home is arranged where it stands: a cookbook added there shows on Home once done.
-            scrollToEnd()
-            tap("Customize Home")
-            gone(reads("Customize Home") and hasClickAction())
+            // Home is arranged where it stands, from the settings: a cookbook added there shows on Home once done.
+            tap(hasContentDescription("Settings"))
+            tap(reads("Customize Home") and hasClickAction())
+            gone(reads("Delete all data"))
             scrollToEnd()
             tap("Add section")
             tap("Cookbook")

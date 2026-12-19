@@ -149,8 +149,8 @@ def sans(weight, out):
     finish(font, out, "Instrument Sans" if weight == 400 else "Instrument Sans Medium", "Regular", f"Instrument Sans {style}")
 
 
-def serif(source, opsz, out, label, italic=False):
-    font = instancer.instantiateVariableFont(TTFont(f"{SRC}/{source}"), {"opsz": opsz, "wght": 400})
+def serif(source, opsz, out, label, italic=False, weight=400):
+    font = instancer.instantiateVariableFont(TTFont(f"{SRC}/{source}"), {"opsz": opsz, "wght": weight})
     add_spaces(font, 0.55)
     family = f"Newsreader {label}"
     finish(font, out, family, "Italic" if italic else "Regular", family + (" Italic" if italic else ""))
@@ -160,6 +160,7 @@ sans(400, f"{OUT}/instrument_sans_regular.ttf")
 sans(500, f"{OUT}/instrument_sans_medium.ttf")
 serif("newsreader__Newsreader[opsz,wght].ttf", 34, f"{OUT}/newsreader_display.ttf", "Display")
 serif("newsreader__Newsreader[opsz,wght].ttf", 22, f"{OUT}/newsreader_subhead.ttf", "Subhead")
+serif("newsreader__Newsreader[opsz,wght].ttf", 22, f"{OUT}/newsreader_subhead_semibold.ttf", "Subhead SemiBold", weight=600)
 serif("newsreader__Newsreader[opsz,wght].ttf", 17, f"{OUT}/newsreader_text.ttf", "Text")
 serif("newsreader__Newsreader-Italic[opsz,wght].ttf", 17, f"{OUT}/newsreader_text_italic.ttf", "Text", italic=True)
 print("done")

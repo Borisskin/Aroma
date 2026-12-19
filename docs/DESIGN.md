@@ -95,13 +95,17 @@ or letter spacing, text at least 4.5 : 1 and meaningful shapes at least 3 : 1 ag
   data, looks like any other row. Only the button in its confirmation is red. On a sheet of choices,
   the way to undo them all, such as resetting the filter, stands at the end of its title while there
   is anything to undo. A change to many things at once, such as ticking off a whole list, says what
-  it did and offers to undo it.
+  it did and offers to undo it. A section title's action is a bare icon at its end: an arrow to all
+  of its recipes, a plus to add one, a turning arrow for other picks. Words there would draw the
+  eye from the title. A text button that stands alone, such as "Reset", is centred.
 - **Modes.** Cook mode and shopping mode are pages of their own, over the bars: a close button in
   the head, large type and large targets, the screen kept on, and nothing to remove or edit by
   mistake. Shopping mode keeps every row where it stood as shopping began: a row ticked off is
   struck through in its place, the aisle's name stays at the top while its rows go by, and the head
   counts what is in the basket, in words and in a fine sage bar. Once all of it is, "Done" stands at
-  the foot.
+  the foot. Home is arranged where it stands, from the settings or by holding a section's title:
+  each section shows on a card as it looks, a size smaller, with a handle and a way to take it off.
+  "Done" has the head's first row to itself, and every change shows at once.
 - **Widgets.** Each widget size has its own layout instead of a squeezed one: the next meal like
   Home's Today box, the week like Home's week strip, the coming days like the plan, and a shopping
   list under its name with shopping mode's sage bar. Names use the serif and may take two lines
@@ -125,7 +129,9 @@ or letter spacing, text at least 4.5 : 1 and meaningful shapes at least 3 : 1 ag
   without a photo opens like any pushed page.
 - **Type.** Only the roles in `Type.kt`, on one scale of six sizes: 13, 15, 17, 22, 28 and 34 sp.
   The serif names: page titles at 34, a recipe's title and figures at 28, section titles and the
-  collapsed head at 22, names in cards and rows, group labels and headnotes at 17. Everything else
+  collapsed head at 22, names in cards and rows, group labels and headnotes at 17. Section titles
+  are its one semibold, so a page's sections read at a glance over photos and names. A recipe
+  named large keeps the regular cut, so it never reads as a section's title. Everything else
   is the sans: running text at 17, buttons, descriptions and the line under a title at 15, meta at
   13. Home's greeting takes 28 where 34 would cost it a line. Cook mode sets its step at 22, or 28
   on a tablet. Off the scale are only cook mode's step number at 64 and the tab labels at 12, as on

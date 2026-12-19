@@ -89,6 +89,9 @@ fun AromaNavHost(launch: LaunchRequest?, onLaunchConsume: () -> Unit, modifier: 
     // One-shot from a shopping widget: its list, with "+" also focusing the add field.
     val shoppingRequest = remember { mutableStateOf<LaunchRequest.Shopping?>(null) }
 
+    // One-shot from the settings: Home opens in its edit mode.
+    val editHome = remember { mutableStateOf(false) }
+
     val planFocus = remember { PlanFocus() }
     // The tab whose pages are on top: a tab page names it, and a pushed page keeps the tab it was opened from.
     var lastTab by rememberSaveable { mutableStateOf(Tab.Home) }
@@ -192,10 +195,18 @@ fun AromaNavHost(launch: LaunchRequest?, onLaunchConsume: () -> Unit, modifier: 
         ) {
             composable<HomeRoute> { entry ->
                 tabRoot(entry, Tab.Home) {
-                    HomeDestination(nav, snackbar, planFocus, openSearch, onOpenList = { id ->
-                        shoppingRequest.value = id?.let { LaunchRequest.Shopping(listId = it) }
-                        nav.navigateToTab(Tab.Shopping)
-                    })
+                    HomeDestination(
+                        nav = nav,
+                        snackbar = snackbar,
+                        planFocus = planFocus,
+                        onSearch = openSearch,
+                        onOpenList = { id ->
+                            shoppingRequest.value = id?.let { LaunchRequest.Shopping(listId = it) }
+                            nav.navigateToTab(Tab.Shopping)
+                        },
+                        editRequest = editHome.value,
+                        onEditRequestConsume = { editHome.value = false },
+                    )
                 }
             }
             composable<RecipesRoute> { entry ->
@@ -229,7 +240,16 @@ fun AromaNavHost(launch: LaunchRequest?, onLaunchConsume: () -> Unit, modifier: 
                 task(entry) { AddRecipeDestination(entry.toRoute(), nav, sharedRecipe.value) { sharedRecipe.value = null } }
             }
             composable<EditorRoute> { entry -> task(entry) { EditorDestination(entry.toRoute(), nav) } }
-            composable<SettingsRoute> { entry -> pushed(entry) { SettingsDestination(nav) } }
+            composable<SettingsRoute> { entry ->
+                pushed(entry) {
+                    SettingsDestination(nav, onCustomizeHome = {
+                        editHome.value = true
+                        // The settings close first, or Home's tab would come back with them on top.
+                        nav.popBackStack()
+                        nav.navigateToTab(Tab.Home)
+                    })
+                }
+            }
             composable<OrganizersRoute> { entry -> pushed(entry) { OrganizersDestination(nav, snackbar) } }
             composable<LicensesRoute> { entry -> pushed(entry) { LicensesScreen(onBack = { nav.popBackStack() }) } }
             composable<AiSettingsRoute> { entry -> pushed(entry) { AiSettingsDestination(nav) } }

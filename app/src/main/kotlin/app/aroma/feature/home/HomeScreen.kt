@@ -333,17 +333,6 @@ private fun HomeContent(
                         }
                     }
                 }
-                if (state.hasRecipes) {
-                    item(key = "customize") {
-                        Customize(
-                            { actions.onCustomize(null) },
-                            Modifier
-                                .animateRow(this)
-                                .pageColumn(columnWidth)
-                                .padding(top = if (parts.isEmpty()) 0.dp else SectionGap),
-                        )
-                    }
-                }
             }
         }
         StatusBarEdge(scrolled = listState::scrolledBeneath)
@@ -408,14 +397,6 @@ private fun Band(parts: List<HomePart>, panes: Panes, modifier: Modifier = Modif
                 Triple(placeable, if (column == 0) 0 else widths[0], y)
             }
         layout(widths.sum(), heights.max()) { places.forEach { (placeable, x, y) -> placeable.place(x, y) } }
-    }
-}
-
-/** The way to change Home, at its foot. */
-@Composable
-private fun Customize(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.padding(horizontal = PageMargin)) {
-        TextAction(stringResource(R.string.home_customize), onClick, icon = R.drawable.ic_sliders)
     }
 }
 

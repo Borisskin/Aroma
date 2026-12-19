@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -180,8 +181,7 @@ private fun BlockView(
                 look = block.look,
                 actions = actions,
                 page = page,
-                actionLabel = stringResource(R.string.home_random_another),
-                onAction = { actions.onAnother(block.id) },
+                action = HeaderAction(R.drawable.ic_refresh, stringResource(R.string.home_random_another)) { actions.onAnother(block.id) },
                 modifier = modifier,
             )
         }
@@ -192,20 +192,34 @@ private fun BlockView(
             if (part.recipes.isEmpty()) {
                 NothingChosen(block, title, state, actions, modifier)
             } else {
+                val showAll = stringResource(R.string.action_show_all)
                 Recipes(
                     title = title,
                     recipes = part.recipes,
                     look = block.look,
                     actions = actions,
                     page = page,
-                    actionLabel = if (more) stringResource(R.string.action_show_all) else null,
-                    onAction = { actions.onShowAll(block, title) },
+                    action = if (more) HeaderAction(SHOW_ALL, showAll) { actions.onShowAll(block, title) } else null,
                     modifier = modifier,
                 )
             }
         }
     }
 }
+
+/** What a section's title offers at its end: all of its recipes, or other picks. */
+private class HeaderAction(
+    @DrawableRes val icon: Int,
+    val label: String,
+    val onClick: () -> Unit,
+)
+
+@Composable
+private fun SectionTitle(title: String, action: HeaderAction?, modifier: Modifier = Modifier) =
+    SectionTitle(title, modifier, action?.icon, action?.label, action?.onClick)
+
+/** The way to all of a section's recipes: an arrow, as it leads on to a page. */
+private val SHOW_ALL = R.drawable.ic_arrow_forward
 
 /** A section of recipes under its title, as a row of cards, a list, a grid or one large photo. */
 @Composable
@@ -215,8 +229,7 @@ private fun Recipes(
     look: HomeLook,
     actions: HomeActions,
     page: HomePage,
-    actionLabel: String?,
-    onAction: () -> Unit,
+    action: HeaderAction?,
     modifier: Modifier = Modifier,
 ) {
     when (look) {
@@ -225,7 +238,7 @@ private fun Recipes(
             BoxWithConstraints(modifier) {
                 val inset = ((maxWidth - page.columnWidth) / 2).coerceAtLeast(0.dp) + PageMargin
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    SectionTitle(title, Modifier.pageColumn(page.columnWidth), actionLabel, onAction)
+                    SectionTitle(title, action, Modifier.pageColumn(page.columnWidth))
                     RecipeCarousel(recipes, actions, inset)
                 }
             }
@@ -233,7 +246,7 @@ private fun Recipes(
 
         HomeLook.List -> {
             Column(modifier) {
-                SectionTitle(title, actionLabel = actionLabel, onAction = onAction)
+                SectionTitle(title, action)
                 Column(Modifier.padding(horizontal = PageMargin), verticalArrangement = Arrangement.spacedBy(Space.s12)) {
                     recipes.forEach { recipe ->
                         RecipeRow(
@@ -248,21 +261,23 @@ private fun Recipes(
 
         HomeLook.Grid -> {
             Column(modifier) {
-                SectionTitle(title, actionLabel = actionLabel, onAction = onAction)
+                SectionTitle(title, action)
                 RecipeCardGrid(recipes, actions, page.gridColumns)
             }
         }
 
         else -> {
-            recipes.firstOrNull()?.let { recipe -> LargeRecipe(title, recipe, actions, actionLabel, onAction, modifier) }
+            recipes.firstOrNull()?.let { recipe -> LargeRecipe(title, recipe, actions, action, modifier) }
         }
     }
 }
 
+/** New recipes, such as other picks, start the row from its beginning. */
 @Composable
 private fun RecipeCarousel(recipes: List<RecipeSummary>, actions: HomeActions, inset: Dp) {
     val lines = rememberTitleLines(recipes.map { it.name }, CarouselCardWidth)
     val row = rememberLazyListState()
+    LaunchedEffect(recipes.firstOrNull()?.id) { if (row.canScrollBackward) row.animateScrollToItem(0) }
     SideArrows(row, CarouselPhotoMiddle) {
         LazyRow(
             state = row,
@@ -307,18 +322,20 @@ private fun RecipeCardGrid(recipes: List<RecipeSummary>, actions: HomeActions, c
     }
 }
 
-/** One recipe with a large photo, its meta and name under it as on a card, and its description. */
+/**
+ * One recipe with a large photo, its meta and name under it as on a card, and its description in the sans, so the
+ * name stays the one serif line under the photo.
+ */
 @Composable
 private fun LargeRecipe(
     title: String,
     recipe: RecipeSummary,
     actions: HomeActions,
-    actionLabel: String?,
-    onAction: () -> Unit,
+    action: HeaderAction?,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
-        SectionTitle(title, actionLabel = actionLabel, onAction = onAction)
+        SectionTitle(title, action)
         Column(
             Modifier
                 .padding(horizontal = PageMargin)
@@ -339,12 +356,12 @@ private fun LargeRecipe(
             // Meta, then name, as on a card.
             Column(Modifier.padding(top = CardCaptionTop)) {
                 RecipeMetaLine(recipe, Modifier.padding(bottom = EyebrowGap))
-                Text(recipe.name, style = AromaTheme.type.section)
+                Text(recipe.name, style = AromaTheme.type.feature)
             }
             if (recipe.description.isNotBlank()) {
                 Text(
                     text = recipe.description,
-                    style = AromaTheme.type.headnote,
+                    style = AromaTheme.type.bodySmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = Space.s4),
@@ -403,10 +420,10 @@ private fun Cookbooks(
     page: HomePage,
     modifier: Modifier = Modifier,
 ) {
-    val showAll = stringResource(R.string.action_show_all)
+    val showAll = HeaderAction(SHOW_ALL, stringResource(R.string.action_show_all), actions.onOpenCookbooks)
     if (look == HomeLook.Grid) {
         Column(modifier) {
-            SectionTitle(title, actionLabel = showAll, onAction = actions.onOpenCookbooks)
+            SectionTitle(title, showAll)
             BoxWithConstraints(Modifier.padding(horizontal = PageMargin)) {
                 val columns = page.gridColumns
                 val cardWidth = (maxWidth - GridColumnGap * (columns - 1)) / columns
@@ -432,7 +449,7 @@ private fun Cookbooks(
     BoxWithConstraints(modifier) {
         val inset = ((maxWidth - page.columnWidth) / 2).coerceAtLeast(0.dp) + PageMargin
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            SectionTitle(title, Modifier.pageColumn(page.columnWidth), showAll, actions.onOpenCookbooks)
+            SectionTitle(title, showAll, Modifier.pageColumn(page.columnWidth))
             val lines = rememberTitleLines(covers.map { it.cookbook.name }, CarouselCardWidth)
             val row = rememberLazyListState()
             SideArrows(row, CarouselPhotoMiddle) {
@@ -522,7 +539,7 @@ private fun PlannedToday(next: MealPlanEntry, others: List<MealPlanEntry>, actio
             }
             Text(
                 text = recipe?.name ?: next.title,
-                style = AromaTheme.type.section,
+                style = AromaTheme.type.feature,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier =

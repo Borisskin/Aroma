@@ -661,7 +661,7 @@ private fun RowScope.StepNumber(number: Int) {
     val label = stringResource(R.string.editor_step, number)
     Text(
         text = number.toString(),
-        style = AromaTheme.type.section.tabular(),
+        style = AromaTheme.type.feature.tabular(),
         color = AromaTheme.colors.accent,
         modifier =
             Modifier

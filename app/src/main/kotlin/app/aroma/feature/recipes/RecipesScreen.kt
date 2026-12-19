@@ -400,6 +400,7 @@ private fun CookbookShelf(cookbooks: List<CookbookCover>, onOpen: (Cookbook) -> 
     Column(modifier.pageColumn(PageMaxWidth)) {
         SectionTitle(
             stringResource(R.string.recipes_cookbooks),
+            actionIcon = R.drawable.ic_add,
             actionLabel = stringResource(R.string.cookbook_new),
             onAction = onNew,
         )

@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -242,11 +243,12 @@ internal fun HomeEditMode(
             // Only once there is something to set back.
             if (state.blocks != HomeLayout.DEFAULT) {
                 item(key = "reset") {
-                    Row(
+                    Box(
                         Modifier
                             .animateRow(this)
                             .pageColumn()
                             .padding(start = PageMargin, end = PageMargin, top = SectionGap),
+                        contentAlignment = Alignment.Center,
                     ) {
                         TextAction(stringResource(R.string.home_edit_reset), actions.onReset, icon = R.drawable.ic_refresh)
                     }
@@ -296,30 +298,29 @@ private fun rememberMarked(list: LazyListState, shown: List<HomeBlock>, loading:
     return marked
 }
 
-/** "Customize Home" beside the button that ends it, and how it works under it. */
+/**
+ * The button that ends the mode in a row of its own at the head's end, then "Customize Home" and how it works, both
+ * with the page's whole width, so neither runs close to the button.
+ */
 @Composable
 private fun EditHead(onDone: () -> Unit, state: HeaderState, modifier: Modifier = Modifier) {
-    val title = stringResource(R.string.home_customize)
-    BoxWithConstraints(modifier.padding(bottom = HeaderGap)) {
-        val measurer = rememberTextMeasurer()
-        val type = AromaTheme.type
-        val sizes = remember(type) { listOf(type.display, type.recipeTitle) }
-        val beside = maxWidth - PageMargin - (PageMargin - IconButtonReach) - Space.s8 - DoneWidth
-        val style =
-            with(LocalDensity.current) { remember(title, sizes, beside) { greetingStyle(measurer, title, sizes, beside.roundToPx()) } }
-        LargeHeader(
-            title = title,
-            titleStyle = style,
-            state = state,
-            subtitle = { Subtitle(stringResource(R.string.home_edit_hint)) },
-        ) {
-            PrimaryButton(stringResource(R.string.action_done), onDone, compact = true)
-        }
-    }
+    LargeHeader(
+        title = stringResource(R.string.home_customize),
+        state = state,
+        subtitle = { Subtitle(stringResource(R.string.home_edit_hint)) },
+        navigation = {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(end = PageMargin),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                PrimaryButton(stringResource(R.string.action_done), onDone, compact = true)
+            }
+        },
+        modifier = modifier.padding(bottom = HeaderGap),
+    )
 }
-
-/** Room the done button takes beside the title, for setting the title's size. */
-private val DoneWidth = 96.dp
 
 /**
  * One section on its card: as it looks on Home, a size smaller and not to be tapped into, or, while it has nothing
@@ -386,7 +387,8 @@ private fun SectionCard(
     ) {
         // Boxes inside, and the remove button's circle, stand out from the card as they do from a box.
         CompositionLocalProvider(LocalTonalFill provides colors.surfaceInBox) {
-            Box(Modifier.weight(1f)) {
+            // A section shorter than its handle and button stands in the middle beside them.
+            Box(Modifier.weight(1f).align(Alignment.CenterVertically)) {
                 Miniature(page.columnWidth, fadeTo = fill, modifier = Modifier.clearAndSetSemantics {}) {
                     if (part != null) HomePartView(part, state, HomeActions(), page) else Waiting(block, title)
                 }
@@ -451,7 +453,7 @@ private fun Waiting(block: HomeBlock, title: String) {
 private fun AddCard(onAdd: () -> Unit, modifier: Modifier = Modifier) {
     val accent = AromaTheme.colors.accent
     TonalBox(modifier, onClick = onAdd) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = accent, modifier = Modifier.size(Glyph.control))
             Spacer(Modifier.width(Space.s12))
             Text(stringResource(R.string.home_edit_add), style = AromaTheme.type.label, color = accent)

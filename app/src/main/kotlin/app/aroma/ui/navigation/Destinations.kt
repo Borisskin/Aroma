@@ -174,6 +174,8 @@ fun HomeDestination(
     planFocus: PlanFocus,
     onSearch: () -> Unit,
     onOpenList: (String?) -> Unit,
+    editRequest: Boolean = false,
+    onEditRequestConsume: () -> Unit = {},
 ) {
     val vm = aromaViewModel { HomeViewModel(recipes, organizers, mealPlans, shopping, settings, ratingReminder, cookbooks) }
     val edit = aromaViewModel { HomeEditViewModel(settings, recipes, cookbooks) }
@@ -184,6 +186,15 @@ fun HomeDestination(
     // Home is arranged where it stands; leaving it ends that.
     var editing by remember { mutableStateOf(false) }
     var focus by remember { mutableStateOf<String?>(null) }
+    // One-shot from the settings: Home opens arranged where it stands.
+    val consumeEdit by rememberUpdatedState(onEditRequestConsume)
+    LaunchedEffect(editRequest) {
+        if (editRequest) {
+            focus = null
+            editing = true
+            consumeEdit()
+        }
+    }
     // Items ticked off on Home stay in view, struck through, until Home is left.
     DisposableEffect(vm) { onDispose(vm::forgetTicked) }
     LaunchedEffect(vm) {
@@ -1237,7 +1248,7 @@ fun EditorDestination(route: EditorRoute, nav: NavController) {
 }
 
 @Composable
-fun SettingsDestination(nav: NavController) {
+fun SettingsDestination(nav: NavController, onCustomizeHome: () -> Unit) {
     val context = LocalContext.current
     val vm = aromaViewModel { SettingsViewModel(settings, updates, aiSettings, backupLog, sync, recipes) }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -1249,6 +1260,7 @@ fun SettingsDestination(nav: NavController) {
                 onNameChange = vm::setName,
                 onThemeModeChange = vm::setThemeMode,
                 onDynamicColorChange = vm::setDynamicColor,
+                onCustomizeHome = onCustomizeHome,
                 onLanguageChange = vm::setLanguage,
                 onKeepScreenOnChange = vm::setKeepScreenOn,
                 onShowNextStepChange = vm::setShowNextStep,

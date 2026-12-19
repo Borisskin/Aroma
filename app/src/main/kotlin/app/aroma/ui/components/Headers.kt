@@ -1,6 +1,7 @@
 package app.aroma.ui.components
 
 import androidx.activity.compose.LocalActivity
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -70,6 +72,7 @@ import androidx.core.view.WindowCompat
 import app.aroma.R
 import app.aroma.ui.theme.AromaTheme
 import app.aroma.ui.theme.EndSpace
+import app.aroma.ui.theme.Glyph
 import app.aroma.ui.theme.HeaderGap
 import app.aroma.ui.theme.HeaderTop
 import app.aroma.ui.theme.LocalTonalFill
@@ -81,6 +84,7 @@ import app.aroma.ui.theme.ReadingWidth
 import app.aroma.ui.theme.SectionTitleGap
 import app.aroma.ui.theme.Space
 import app.aroma.ui.theme.SubtitleGap
+import app.aroma.ui.theme.TouchTarget
 import app.aroma.ui.theme.layeredShadow
 
 /** Below the status bar; leaves 12 dp around the 40 dp buttons so they stay clear of the shadow. */
@@ -366,9 +370,19 @@ fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
     IconButton(R.drawable.ic_arrow_back, stringResource(R.string.action_back), onBack, modifier, place = IconButtonPlace.Header)
 }
 
-/** Section heading with an optional trailing action such as "Alle", [SectionTitleGap] above the section's content. */
+/**
+ * Section heading, [SectionTitleGap] above the section's content, with an optional action at its end as a bare icon,
+ * such as an arrow to all of the section's recipes; [actionLabel] names it for TalkBack. Words beside the title would
+ * draw the eye from it.
+ */
 @Composable
-fun SectionTitle(title: String, modifier: Modifier = Modifier, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+fun SectionTitle(
+    title: String,
+    modifier: Modifier = Modifier,
+    @DrawableRes actionIcon: Int? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
     Row(
         modifier =
             modifier
@@ -384,10 +398,17 @@ fun SectionTitle(title: String, modifier: Modifier = Modifier, actionLabel: Stri
                     .weight(1f)
                     .semantics { heading() },
         )
-        if (actionLabel != null && onAction != null) {
+        if (actionIcon != null && actionLabel != null && onAction != null) {
             Spacer(Modifier.width(Space.s16))
-            // The action's 48 dp target overhangs the title line without making the row taller.
-            Box(Modifier.height(SectionActionHeight).wrapContentHeight(unbounded = true)) { TextAction(actionLabel, onAction) }
+            // The 48 dp target overhangs the title line without making the row taller, and the glyph ends on the page's edge.
+            Box(
+                Modifier
+                    .height(SectionActionHeight)
+                    .wrapContentHeight(unbounded = true)
+                    .offset(x = (TouchTarget - Glyph.nav) / 2),
+            ) {
+                IconButton(actionIcon, actionLabel, onAction, place = IconButtonPlace.Header)
+            }
         }
     }
 }

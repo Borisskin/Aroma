@@ -102,6 +102,8 @@ data class SettingsActions(
     val onNameChange: (String) -> Unit = {},
     val onThemeModeChange: (ThemeMode) -> Unit = {},
     val onDynamicColorChange: (Boolean) -> Unit = {},
+    /** Goes to Home, arranged where it stands. */
+    val onCustomizeHome: () -> Unit = {},
     val onLanguageChange: (AppLanguage) -> Unit = {},
     val onKeepScreenOnChange: (Boolean) -> Unit = {},
     val onShowNextStepChange: (Boolean) -> Unit = {},
@@ -188,6 +190,12 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions, modifier: M
                 )
             }
             Group(stringResource(R.string.settings_look)) {
+                SettingsRow(
+                    title = stringResource(R.string.home_customize),
+                    icon = R.drawable.ic_home,
+                    onClick = actions.onCustomizeHome,
+                )
+                Separator(start = SettingsTextEdge)
                 SettingsRow(
                     title = stringResource(R.string.settings_theme),
                     icon = R.drawable.ic_contrast,
@@ -305,7 +313,7 @@ private fun Profile(name: String?, recipes: Int, onClick: () -> Unit) {
                 Text(
                     text = name ?: stringResource(R.string.settings_name_add),
                     // The invitation reads in full at any size, breaking between its words; a name keeps to its line.
-                    style = if (name == null) AromaTheme.type.section.copy(hyphens = Hyphens.None) else AromaTheme.type.section,
+                    style = if (name == null) AromaTheme.type.feature.copy(hyphens = Hyphens.None) else AromaTheme.type.feature,
                     color = if (name == null) colors.accent else colors.ink,
                     maxLines = if (name == null) 2 else 1,
                     overflow = TextOverflow.Ellipsis,

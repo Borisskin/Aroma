@@ -30,7 +30,7 @@
     <string name="action_retry">Erneut versuchen</string>
     <string name="action_save">Speichern</string>
     <string name="action_share">Teilen</string>
-    <string name="action_show_all">Alle</string>
+    <string name="action_show_all">Alle anzeigen</string>
     <string name="action_scroll_left">Nach links blättern</string>
     <string name="action_scroll_right">Nach rechts blättern</string>
     <string name="action_unfavorite">Nicht mehr merken</string>
@@ -194,7 +194,7 @@
     <string name="home_order_own">Eigene Reihenfolge</string>
     <string name="home_order_daily">Jeden Tag neu</string>
     <string name="home_customize">Startseite anpassen</string>
-    <string name="home_random_another">Noch eins</string>
+    <string name="home_random_another">Andere Vorschläge</string>
     <string name="home_cook">Kochen</string>
     <string name="home_tomorrow">Morgen</string>
     <string name="home_days_empty">Für die nächsten Tage ist nichts geplant</string>
