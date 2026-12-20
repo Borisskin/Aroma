@@ -70,6 +70,7 @@ import app.aroma.data.settings.HomeBlock
 import app.aroma.data.settings.HomeKind
 import app.aroma.data.settings.HomeLayout
 import app.aroma.feature.shopping.moved
+import app.aroma.ui.components.BalancedText
 import app.aroma.ui.components.CompactButtonPadding
 import app.aroma.ui.components.HeaderState
 import app.aroma.ui.components.IconButton
@@ -82,7 +83,6 @@ import app.aroma.ui.components.RaiseTabBarOver
 import app.aroma.ui.components.SEPARATOR
 import app.aroma.ui.components.ScrollToTopFromTab
 import app.aroma.ui.components.SectionTitle
-import app.aroma.ui.components.Subtitle
 import app.aroma.ui.components.Text
 import app.aroma.ui.components.TextAction
 import app.aroma.ui.components.TonalBox
@@ -343,7 +343,8 @@ private fun EditHead(onDone: () -> Unit, state: HeaderState, modifier: Modifier 
             title = title,
             titleStyle = style,
             state = state,
-            subtitle = { Subtitle(stringResource(R.string.home_edit_hint)) },
+            // Lines of even length, so no word is left on a line of its own.
+            subtitle = { BalancedText(stringResource(R.string.home_edit_hint), AromaTheme.type.subtitle) },
             subtitleBeside = true,
         ) {
             DoneButton(onDone, Modifier.padding(start = DoneGap - Space.s8))
