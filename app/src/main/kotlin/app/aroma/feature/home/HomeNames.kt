@@ -72,6 +72,7 @@ fun HomeKind.nameRes(): Int =
         HomeKind.Category -> R.string.home_kind_category
         HomeKind.Tag -> R.string.home_kind_tag
         HomeKind.Cookbooks -> R.string.recipes_cookbooks
+        HomeKind.Pinned -> R.string.home_kind_pinned
     }
 
 /** One line on what the section shows, for choosing one. */
@@ -97,6 +98,7 @@ fun HomeKind.aboutRes(): Int =
         HomeKind.Category -> R.string.home_about_category
         HomeKind.Tag -> R.string.home_about_tag
         HomeKind.Cookbooks -> R.string.home_about_cookbooks
+        HomeKind.Pinned -> R.string.home_about_pinned
     }
 
 @DrawableRes
@@ -120,6 +122,7 @@ fun HomeKind.icon(): Int =
         HomeKind.Cookbook -> R.drawable.ic_book
         HomeKind.Category, HomeKind.Tag -> R.drawable.ic_tag
         HomeKind.Cookbooks -> R.drawable.ic_recipes
+        HomeKind.Pinned -> R.drawable.ic_pin
     }
 
 /** Null for the one look of a section that has no other. */

@@ -53,6 +53,14 @@ internal object RecipeQueries {
             where += "r.rating IS NOT NULL AND r.rating >= ?"
             args += it
         }
+        query.ids?.let { ids ->
+            if (ids.isEmpty()) {
+                where += "0"
+            } else {
+                where += "r.id IN (${marks(ids.size)})"
+                args.addAll(ids)
+            }
+        }
         words(query.search).forEach { word ->
             where += "(r.id IN (SELECT recipeId FROM recipe_search WHERE recipe_search MATCH ?) " +
                 "OR r.id IN (SELECT recipeId FROM recipe_search WHERE nameKey LIKE ? ESCAPE '\\'))"

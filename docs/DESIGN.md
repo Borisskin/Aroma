@@ -95,9 +95,10 @@ or letter spacing, text at least 4.5 : 1 and meaningful shapes at least 3 : 1 ag
   data, looks like any other row. Only the button in its confirmation is red. On a sheet of choices,
   the way to undo them all, such as resetting the filter, stands at the end of its title while there
   is anything to undo. A change to many things at once, such as ticking off a whole list, says what
-  it did and offers to undo it. A section title's action is a bare icon at its end: an arrow to all
-  of its recipes, a plus to add one, a turning arrow for other picks. Words there would draw the
-  eye from the title. A text button that stands alone, such as "Reset", is centred.
+  it did and offers to undo it. A section title's action is a bare icon at its end: three dots to
+  all of its recipes, a plus to add one, a turning arrow for other picks. Its strokes end on the
+  content's edge and centre on the title's capitals. Words there would draw the eye from the title.
+  A text button that stands alone, such as "Reset", is centred.
 - **Modes.** Cook mode and shopping mode are pages of their own, over the bars: a close button in
   the head, large type and large targets, the screen kept on, and nothing to remove or edit by
   mistake. Shopping mode keeps every row where it stood as shopping began: a row ticked off is
@@ -105,7 +106,8 @@ or letter spacing, text at least 4.5 : 1 and meaningful shapes at least 3 : 1 ag
   counts what is in the basket, in words and in a fine sage bar. Once all of it is, "Done" stands at
   the foot. Home is arranged where it stands, from the settings or by holding a section's title:
   each section shows on a card as it looks, a size smaller, with a handle and a way to take it off.
-  "Done" has the head's first row to itself, and every change shows at once.
+  The title and how it works keep to the width beside "Done", as Home's greeting does, and every
+  change shows at once.
 - **Widgets.** Each widget size has its own layout instead of a squeezed one: the next meal like
   Home's Today box, the week like Home's week strip, the coming days like the plan, and a shopping
   list under its name with shopping mode's sage bar. Names use the serif and may take two lines

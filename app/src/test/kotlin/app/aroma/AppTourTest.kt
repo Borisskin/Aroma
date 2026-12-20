@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ActivityScenario
@@ -73,6 +75,15 @@ class AppTourTest {
 
             tap("Home")
             tap(hasContentDescription("Linsensuppe"))
+            // Pinned to a list of Home's own, made on the way.
+            tap(hasContentDescription("More options"))
+            tap("Pin to Home")
+            tap("New list")
+            compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("Favorites")
+            tap(reads("Pin") and hasAnyAncestor(isDialog()))
+            shows(reads("Favorites"))
+            pressBack()
+            gone(reads("New list"))
             tap("Start cooking")
             tap(hasContentDescription("Leave cooking mode"))
             tap(hasContentDescription("Back"))
@@ -89,6 +100,7 @@ class AppTourTest {
             tap("Done")
             gone(reads("Add section"))
             scrollTo(reads("Suppen"))
+            scrollTo(reads("Favorites"))
 
             tap("Meal plan")
             shows(reads("Linsensuppe"))

@@ -81,6 +81,8 @@ import app.aroma.ui.theme.Motion
 import app.aroma.ui.theme.NavigationGap
 import app.aroma.ui.theme.PageMargin
 import app.aroma.ui.theme.ReadingWidth
+import app.aroma.ui.theme.SERIF_ASCENT
+import app.aroma.ui.theme.SERIF_CAP_HEIGHT
 import app.aroma.ui.theme.SectionTitleGap
 import app.aroma.ui.theme.Space
 import app.aroma.ui.theme.SubtitleGap
@@ -117,7 +119,8 @@ fun Modifier.collapsesInto(state: HeaderState): Modifier =
 
 /**
  * Up to two [IconButtonPlace.Header] actions; [navigation] sits where the [TopBar] puts it. The title's lines
- * are balanced, and [titleStyle] lets a long title be set smaller.
+ * are balanced, and [titleStyle] lets a long title be set smaller. A [subtitle] runs under the whole head, or with
+ * [subtitleBeside] keeps to the title's width, so a hint of a few lines stays clear of the actions.
  */
 @Composable
 fun LargeHeader(
@@ -126,6 +129,7 @@ fun LargeHeader(
     titleStyle: TextStyle = AromaTheme.type.display,
     state: HeaderState? = null,
     subtitle: (@Composable () -> Unit)? = null,
+    subtitleBeside: Boolean = false,
     navigation: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -146,19 +150,25 @@ fun LargeHeader(
             Spacer(Modifier.height(HeaderTop))
         }
         Row(Modifier.padding(start = PageMargin, end = PageMargin - IconButtonReach)) {
-            // Fades out before fading in, e.g. when Home's greeting changes once today's plan loads.
-            AnimatedContent(
-                targetState = title,
-                transitionSpec = {
-                    fadeIn(Motion.after()) togetherWith fadeOut(Motion.edge()) using SizeTransform(clip = false) { _, _ -> Motion.state() }
-                },
-                label = "headerTitle",
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .then(if (state != null) Modifier.collapsesInto(state) else Modifier),
-            ) { text ->
-                BalancedText(text, titleStyle, Modifier.semantics { heading() })
+            Column(Modifier.weight(1f)) {
+                // Fades out before fading in, e.g. when Home's greeting changes once today's plan loads.
+                AnimatedContent(
+                    targetState = title,
+                    transitionSpec = {
+                        fadeIn(Motion.after()) togetherWith fadeOut(Motion.edge()) using
+                            SizeTransform(clip = false) { _, _ -> Motion.state() }
+                    },
+                    label = "headerTitle",
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .then(if (state != null) Modifier.collapsesInto(state) else Modifier),
+                ) { text ->
+                    BalancedText(text, titleStyle, Modifier.semantics { heading() })
+                }
+                if (subtitle != null && subtitleBeside) {
+                    Box(Modifier.padding(top = SubtitleGap)) { subtitle() }
+                }
             }
             // Centred on the title's first line, however many lines it wraps to.
             Row(
@@ -169,7 +179,7 @@ fun LargeHeader(
                 content = actions,
             )
         }
-        if (subtitle != null) {
+        if (subtitle != null && !subtitleBeside) {
             Box(Modifier.padding(start = PageMargin, end = PageMargin, top = SubtitleGap)) { subtitle() }
         }
     }
@@ -400,12 +410,13 @@ fun SectionTitle(
         )
         if (actionIcon != null && actionLabel != null && onAction != null) {
             Spacer(Modifier.width(Space.s16))
-            // The 48 dp target overhangs the title line without making the row taller, and the glyph ends on the page's edge.
+            // The target overhangs the title line without making the row taller. The glyph's strokes end on the
+            // page's edge, in line with the boxes below, and centre on the capitals, where the eye finds a title's middle.
             Box(
                 Modifier
                     .height(SectionActionHeight)
                     .wrapContentHeight(unbounded = true)
-                    .offset(x = (TouchTarget - Glyph.nav) / 2),
+                    .offset(x = (TouchTarget - Glyph.nav) / 2 + GlyphMargin, y = capMiddle(AromaTheme.type.section)),
             ) {
                 IconButton(actionIcon, actionLabel, onAction, place = IconButtonPlace.Header)
             }
@@ -414,6 +425,19 @@ fun SectionTitle(
 }
 
 private val SectionActionHeight = 28.dp
+
+/** The room Aroma's glyphs leave around their strokes in their 24 dp box. */
+private val GlyphMargin = 4.5.dp
+
+/** How far the middle of [style]'s capitals stands from the middle of its line, below it when positive. */
+@Composable
+private fun capMiddle(style: TextStyle): Dp =
+    with(LocalDensity.current) {
+        val size = style.fontSize.toPx()
+        val line = style.lineHeight.toPx()
+        val baseline = (line - size) / 2 + size * SERIF_ASCENT
+        (baseline - size * SERIF_CAP_HEIGHT / 2 - line / 2).toDp()
+    }
 
 /** Light status bar icons over a photo's shaded top; the theme's icons return afterwards. */
 @Composable

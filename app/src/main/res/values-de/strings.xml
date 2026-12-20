@@ -233,6 +233,19 @@
     <string name="home_no_categories">Noch keine Kategorien</string>
     <string name="home_no_tags">Noch keine Schlagwörter</string>
     <string name="collection_empty">Noch keine Rezepte hier</string>
+    <string name="home_kind_pinned">Eigene Liste</string>
+    <string name="home_about_pinned">Rezepte, die du selbst anheftest</string>
+    <string name="recipe_pin">An die Startseite anheften</string>
+    <string name="recipe_pin_hint">Die Listen auf deiner Startseite</string>
+    <string name="home_lists_none">Noch keine eigenen Listen</string>
+    <string name="home_list_new">Neue Liste</string>
+    <string name="home_list_pin">Anheften</string>
+    <string name="home_list_empty">Noch nichts angeheftet</string>
+    <string name="home_block_recipes">Rezepte</string>
+    <plurals name="home_list_recipes">
+        <item quantity="one">%d Rezept</item>
+        <item quantity="other">%d Rezepte</item>
+    </plurals>
 
     <!-- What can I cook: dishes from what is at hand -->
     <string name="pantry_title">Was kann ich kochen?</string>

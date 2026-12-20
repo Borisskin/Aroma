@@ -29,11 +29,14 @@ class HomeLayoutTest {
     }
 
     @Test
-    fun `a layout reads back as written, names, looks, orders and hand-set orders included`() {
+    fun `a layout reads back as written, names, looks, orders, hand-set orders and pinned recipes included`() {
         val home =
             HomeLayout.DEFAULT
                 .adding(HomeKind.Cookbook, "soups")
                 .adding(HomeKind.Shopping, "weekly")
+                .addingList("Leckereien", listOf("tiramisu", "brownies"))
+                .addingList("Für Gäste", first = true)
+                .let { blocks -> blocks.togglingRecipe(blocks.first { it.title == "Für Gäste" }.id, "lasagne") }
                 .changing("quick") { it.copy(title = "Unter der Woche", look = HomeLook.Grid) }
                 .let { blocks ->
                     val soups = blocks.first { it.kind == HomeKind.Cookbook }.id
@@ -41,6 +44,9 @@ class HomeLayoutTest {
                 }
 
         assertEquals(home, HomeLayout.read(HomeLayout.write(home)))
+        val lists = home.filter { it.kind == HomeKind.Pinned }
+        assertEquals("a list made while pinning stands after the day's boxes", HomeKind.Pinned, home[4].kind)
+        assertEquals(listOf(listOf("lasagne"), listOf("tiramisu", "brownies")), lists.map { it.arranged })
     }
 
     @Test
@@ -53,13 +59,19 @@ class HomeLayoutTest {
               {"id": "today2", "kind": "Today"},
               {"id": "book", "kind": "Cookbook"},
               {"id": "week", "kind": "Week", "look": "Grid", "later": true},
-              {"id": "week", "kind": "Quick"}
+              {"id": "week", "kind": "Quick"},
+              {"id": "sweet", "kind": "Pinned", "title": "Leckereien", "arranged": ["a"]},
+              {"id": "guests", "kind": "Pinned", "title": "Für Gäste"}
             ]
             """.trimIndent()
 
         val blocks = HomeLayout.read(text)!!
 
-        assertEquals(listOf(HomeKind.Today, HomeKind.Week, HomeKind.Quick), kinds(blocks))
+        assertEquals(
+            "lists of their own are never repeats of one another",
+            listOf(HomeKind.Today, HomeKind.Week, HomeKind.Quick, HomeKind.Pinned, HomeKind.Pinned),
+            kinds(blocks),
+        )
         assertEquals(HomeLook.Compact, blocks[0].look)
         assertEquals("a look the section cannot have falls back to its own", HomeLook.Strip, blocks[1].look)
         assertNotEquals("a repeated id is replaced", "week", blocks[2].id)

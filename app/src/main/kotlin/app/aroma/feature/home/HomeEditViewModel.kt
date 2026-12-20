@@ -14,6 +14,7 @@ import app.aroma.data.settings.HomeLayout
 import app.aroma.data.settings.HomeOrder
 import app.aroma.data.settings.SettingsRepository
 import app.aroma.data.settings.adding
+import app.aroma.data.settings.addingList
 import app.aroma.data.settings.changing
 import app.aroma.data.settings.removing
 import app.aroma.data.settings.restoring
@@ -22,6 +23,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import java.time.Clock
@@ -55,6 +57,9 @@ class HomeEditViewModel(
         }
 
     fun add(kind: HomeKind, source: String? = null) = change { it.adding(kind, source) }
+
+    /** Adds a list of its own named [name], empty until recipes are pinned to it. */
+    fun addList(name: String) = change { it.addingList(name) }
 
     /** Makes a cookbook, filed under a tag of its name like any new one, and puts it on Home. */
     fun addCookbook(name: String) {
@@ -93,6 +98,9 @@ class HomeEditViewModel(
     }
 
     fun undoReset(before: List<HomeBlock>) = viewModelScope.launch { settings.setHome(before) }
+
+    /** How many recipes a list of Home's own holds, not counting those deleted since they were pinned. */
+    fun pinnedCount(block: HomeBlock): Flow<Int> = recipes.existing(block.arranged.toSet()).map { it.size }
 
     /** Every recipe of a section of chosen ones, those set by hand first, for setting their order. */
     fun members(block: HomeBlock): Flow<List<RecipeSummary>> =

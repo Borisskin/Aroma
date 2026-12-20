@@ -58,6 +58,7 @@ internal fun HomeBlock.feed(today: LocalDate): HomeFeed? {
         HomeKind.Cookbook -> ordered(RecipeQuery(cookbook = source))
         HomeKind.Category -> ordered(RecipeQuery(categories = listOf(source)))
         HomeKind.Tag -> ordered(RecipeQuery(tags = listOf(source)))
+        HomeKind.Pinned -> ordered(RecipeQuery(ids = arranged))
         HomeKind.Today, HomeKind.Week, HomeKind.Shopping, HomeKind.Pantry, HomeKind.Rating, HomeKind.Ideas, HomeKind.Cookbooks -> null
     }
 }

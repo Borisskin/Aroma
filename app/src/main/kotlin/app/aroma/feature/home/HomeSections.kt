@@ -218,8 +218,8 @@ private class HeaderAction(
 private fun SectionTitle(title: String, action: HeaderAction?, modifier: Modifier = Modifier) =
     SectionTitle(title, modifier, action?.icon, action?.label, action?.onClick)
 
-/** The way to all of a section's recipes: an arrow, as it leads on to a page. */
-private val SHOW_ALL = R.drawable.ic_arrow_forward
+/** The way to all of a section's recipes: three dots, as there are more of them than Home shows. */
+private val SHOW_ALL = R.drawable.ic_more_horiz
 
 /** A section of recipes under its title, as a row of cards, a list, a grid or one large photo. */
 @Composable
@@ -392,6 +392,14 @@ private fun NothingChosen(
                     stringResource(R.string.home_saved_empty),
                     actionLabel = stringResource(R.string.home_to_recipes),
                     onAction = actions.onOpenRecipes,
+                )
+            }
+
+            block.kind == HomeKind.Pinned -> {
+                EmptyState(
+                    stringResource(R.string.home_list_empty),
+                    actionLabel = stringResource(R.string.cookbook_add_recipes),
+                    onAction = { actions.onPickRecipes(block) },
                 )
             }
 

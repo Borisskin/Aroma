@@ -24,6 +24,7 @@ import app.aroma.data.local.toRecipe
 import app.aroma.data.local.toSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 import java.text.Collator
 import java.time.Clock
@@ -103,6 +104,10 @@ class RecipeRepository(private val database: AromaDatabase, private val clock: C
         recipes(RecipeQuery(readyWithin = minutes, sort = RecipeSort.Random, seed = "$day-quick"), limit)
 
     fun count(): Flow<Int> = database.observe("recipe") { dao.count() }
+
+    /** Which of [ids] are still recipes here, such as those pinned to Home's lists. */
+    fun existing(ids: Set<String>): Flow<Set<String>> =
+        if (ids.isEmpty()) flowOf(emptySet()) else database.observe("recipe") { dao.existing(ids.toList()).toSet() }
 
     fun recipe(id: String): Flow<Recipe?> = database.observe(*WHOLE) { get(id) }
 

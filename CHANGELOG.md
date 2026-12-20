@@ -4,6 +4,7 @@
 
 **New**
 - Home's sections can be moved, renamed and shown in other ways, on Home itself
+- Recipes can be pinned to lists of their own on Home
 - More sections for Home, such as dishes not cooked in a while
 - Cookbooks and saved recipes on Home, in an order set by hand
 - Recipes can be added to an empty cookbook from its page

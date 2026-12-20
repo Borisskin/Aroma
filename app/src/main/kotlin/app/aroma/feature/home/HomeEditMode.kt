@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -69,6 +70,7 @@ import app.aroma.data.settings.HomeBlock
 import app.aroma.data.settings.HomeKind
 import app.aroma.data.settings.HomeLayout
 import app.aroma.feature.shopping.moved
+import app.aroma.ui.components.CompactButtonPadding
 import app.aroma.ui.components.HeaderState
 import app.aroma.ui.components.IconButton
 import app.aroma.ui.components.IconButtonReach
@@ -162,15 +164,37 @@ internal fun HomeEditMode(
             endEdge = LocalBottomBarInset.current,
         )
     LaunchedEffect(state.blocks) { if (reorder.held == null) dragged = null }
-    val onDrop = {
-        val order = dragged
-        if (order != null && order != shown.map { it.id }) actions.onOrder(order)
-    }
     val marked = rememberMarked(list, shown, state.isLoading)
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     // Where the bar ends once the head has scrolled away, with a little room under it.
     val barBottom = with(density) { (WindowInsets.pageTop.getTop(density).toDp() + TopBarHeight + Space.s12).roundToPx() }
+    // The same for every card and every order, so a card whose section is unchanged is not composed again while
+    // another one is dragged past it.
+    val latestBlocks by rememberUpdatedState(blocks)
+    val latestShown by rememberUpdatedState(shown)
+    val latestActions by rememberUpdatedState(actions)
+    val cardActions =
+        remember(list, scope, barBottom) {
+            CardActions(
+                onOpen = { block ->
+                    // After the head, the card's own place.
+                    val index = latestBlocks.indexOfFirst { it.id == block.id } + 1
+                    scope.launch { list.bringUnder(index, barBottom) }
+                    latestActions.onOpen(block)
+                },
+                onRemove = { block -> latestActions.onRemove(block) },
+                onMove = { block, by ->
+                    val ids = latestBlocks.map { it.id }
+                    val from = ids.indexOf(block.id)
+                    if (from >= 0 && from + by in ids.indices) latestActions.onOrder(ids.moved(from, from + by))
+                },
+                onDrop = {
+                    val order = dragged
+                    if (order != null && order != latestShown.map { it.id }) latestActions.onOrder(order)
+                },
+            )
+        }
     LaunchedEffect(Unit) {
         val index = shown.indexOfFirst { it.id == focus }
         // The card before it peeks in above, so it is clear where the section stands.
@@ -205,24 +229,23 @@ internal fun HomeEditMode(
                 }
             }
             itemsIndexed(blocks, key = { _, block -> block.id }, contentType = { _, _ -> "card" }) { index, block ->
-                val lifted = reorder.isLifted(block.id)
-                val lift by animateFloatAsState(if (reorder.held == block.id) 1f else 0f, Motion.state(), label = "cardLift")
-                val flash by animateFloatAsState(if (marked == block.id) 1f else 0f, Motion.state(), label = "cardMark")
+                val id = block.id
+                // Each card follows only its own lift, so lifting one composes no other.
+                val held by remember(reorder, id) { derivedStateOf { reorder.held == id } }
+                val lifted by remember(reorder, id) { derivedStateOf { reorder.isLifted(id) } }
+                val lift = animateFloatAsState(if (held) 1f else 0f, Motion.state(), label = "cardLift")
+                val flash = animateFloatAsState(if (marked == id) 1f else 0f, Motion.state(), label = "cardMark")
                 SectionCard(
                     block = block,
-                    part = parts[block.id],
+                    part = parts[id],
                     state = state,
                     page = page,
                     reorder = reorder,
-                    lift = { lift },
-                    flash = flash,
-                    moves = movesOf(blocks, index, actions.onOrder),
-                    onOpen = {
-                        scope.launch { list.bringUnder(index + 1, barBottom) }
-                        actions.onOpen(block)
-                    },
-                    onRemove = { actions.onRemove(block) },
-                    onDrop = onDrop,
+                    lift = { lift.value },
+                    flash = { flash.value },
+                    first = index == 0,
+                    last = index == blocks.lastIndex,
+                    actions = cardActions,
                     modifier =
                         Modifier
                             .animateRow(this, glides = !lifted)
@@ -263,7 +286,7 @@ internal fun HomeEditMode(
             raised = list.canScrollBackward,
             scrolled = list::scrolledBeneath,
         ) {
-            PrimaryButton(stringResource(R.string.action_done), actions.onDone, compact = true)
+            DoneButton(actions.onDone)
         }
     }
 }
@@ -299,32 +322,58 @@ private fun rememberMarked(list: LazyListState, shown: List<HomeBlock>, loading:
 }
 
 /**
- * The button that ends the mode in a row of its own at the head's end, then "Customize Home" and how it works, both
- * with the page's whole width, so neither runs close to the button.
+ * "Customize Home" and how it works beside the button that ends the mode. As with Home's greeting, both keep to the
+ * width beside the button, and the title is set as large as it fits there in the fewest lines.
  */
 @Composable
 private fun EditHead(onDone: () -> Unit, state: HeaderState, modifier: Modifier = Modifier) {
-    LargeHeader(
-        title = stringResource(R.string.home_customize),
-        state = state,
-        subtitle = { Subtitle(stringResource(R.string.home_edit_hint)) },
-        navigation = {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(end = PageMargin),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                PrimaryButton(stringResource(R.string.action_done), onDone, compact = true)
+    val title = stringResource(R.string.home_customize)
+    val done = stringResource(R.string.action_done)
+    BoxWithConstraints(modifier.padding(bottom = HeaderGap)) {
+        val measurer = rememberTextMeasurer()
+        val type = AromaTheme.type
+        val density = LocalDensity.current
+        val style =
+            remember(title, done, type, maxWidth, density) {
+                val button = measurer.measure(done, type.label).size.width + with(density) { (CompactButtonPadding * 2).roundToPx() }
+                val beside = with(density) { (maxWidth - PageMargin * 2 - DoneGap).roundToPx() } - button
+                fittedTitleStyle(measurer, title, listOf(type.display, type.recipeTitle), beside)
             }
-        },
-        modifier = modifier.padding(bottom = HeaderGap),
-    )
+        LargeHeader(
+            title = title,
+            titleStyle = style,
+            state = state,
+            subtitle = { Subtitle(stringResource(R.string.home_edit_hint)) },
+            subtitleBeside = true,
+        ) {
+            DoneButton(onDone, Modifier.padding(start = DoneGap - Space.s8))
+        }
+    }
 }
+
+/** Ends the mode; it stands on the page's edge in the head and in the bar alike. */
+@Composable
+private fun DoneButton(onDone: () -> Unit, modifier: Modifier = Modifier) {
+    PrimaryButton(stringResource(R.string.action_done), onDone, modifier.padding(end = IconButtonReach), compact = true)
+}
+
+/** Between the head's title and the button beside it. */
+private val DoneGap = Space.s16
+
+/** What the cards do, the same for every card and every order. */
+private class CardActions(
+    val onOpen: (HomeBlock) -> Unit,
+    val onRemove: (HomeBlock) -> Unit,
+    /** Moves the section [by] places, as a drag would. */
+    val onMove: (HomeBlock, by: Int) -> Unit,
+    /** Keeps the order a drag left, once the card is let go. */
+    val onDrop: () -> Unit,
+)
 
 /**
  * One section on its card: as it looks on Home, a size smaller and not to be tapped into, or, while it has nothing
  * to show, its name and when it will show. Beside it stand its handle and the button that takes it off Home.
+ * [lift] and [flash] are read only while drawing, so neither composes the section again on every frame.
  */
 @Composable
 private fun SectionCard(
@@ -334,30 +383,37 @@ private fun SectionCard(
     page: HomePage,
     reorder: ListReorder,
     lift: () -> Float,
-    flash: Float,
-    moves: List<CustomAccessibilityAction>,
-    onOpen: () -> Unit,
-    onRemove: () -> Unit,
-    onDrop: () -> Unit,
+    flash: () -> Float,
+    first: Boolean,
+    last: Boolean,
+    actions: CardActions,
     modifier: Modifier = Modifier,
 ) {
     val colors = AromaTheme.colors
     val shape = AromaTheme.shapes.box
     val haptics = LocalHapticFeedback.current
-    val drop by rememberUpdatedState(onDrop)
     val start = {
         if (reorder.lift(block.id)) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
     val letGo = {
         reorder.drop()
-        drop()
+        actions.onDrop()
     }
-    val fill = lerp(colors.surface, colors.accentSoft, flash)
+    val fill = { lerp(colors.surface, colors.accentSoft, flash()) }
     val title = block.shownTitle(state.sources)
     val described = listOf(title, summaryOf(block, state.sources)).joinToString(SEPARATOR)
     val removeLabel = stringResource(R.string.home_remove)
-    val actions =
-        remember(moves, removeLabel, onRemove) { moves + CustomAccessibilityAction(removeLabel) { onRemove().let { true } } }
+    val up = stringResource(R.string.shopping_move_up)
+    val down = stringResource(R.string.shopping_move_down)
+    // Moving one place as a drag would, for TalkBack.
+    val spoken =
+        remember(block, first, last, up, down, removeLabel, actions) {
+            buildList {
+                if (!first) add(CustomAccessibilityAction(up) { actions.onMove(block, -1).let { true } })
+                if (!last) add(CustomAccessibilityAction(down) { actions.onMove(block, 1).let { true } })
+                add(CustomAccessibilityAction(removeLabel) { actions.onRemove(block).let { true } })
+            }
+        }
     Row(
         modifier =
             modifier
@@ -366,9 +422,11 @@ private fun SectionCard(
                     val grown = 1f + LIFT_GROWTH * lift()
                     scaleX = grown
                     scaleY = grown
-                }.layeredShadow(AromaTheme.shadows.menu, shape) { lift() }
+                }
+                // Draws nothing while the card rests.
+                .layeredShadow(AromaTheme.shadows.menu, shape, top = { 0f }, alpha = lift)
                 .clip(shape)
-                .background(fill)
+                .drawBehind { drawRect(fill()) }
                 .pointerInput(block.id) {
                     detectDragGesturesAfterLongPress(
                         onDragStart = { start() },
@@ -379,10 +437,10 @@ private fun SectionCard(
                         onDragEnd = { letGo() },
                         onDragCancel = { letGo() },
                     )
-                }.clickable(role = Role.Button, onClickLabel = stringResource(R.string.home_edit_change), onClick = onOpen)
+                }.clickable(role = Role.Button, onClickLabel = stringResource(R.string.home_edit_change)) { actions.onOpen(block) }
                 .semantics {
                     contentDescription = described
-                    customActions = actions
+                    customActions = spoken
                 }.padding(top = Space.s8, bottom = Space.s12, end = Space.s4),
     ) {
         // Boxes inside, and the remove button's circle, stand out from the card as they do from a box.
@@ -390,7 +448,7 @@ private fun SectionCard(
             // A section shorter than its handle and button stands in the middle beside them.
             Box(Modifier.weight(1f).align(Alignment.CenterVertically)) {
                 Miniature(page.columnWidth, fadeTo = fill, modifier = Modifier.clearAndSetSemantics {}) {
-                    if (part != null) HomePartView(part, state, HomeActions(), page) else Waiting(block, title)
+                    if (part != null) HomePartView(part, state, Inert, page) else Waiting(block, title)
                 }
                 // Over the section, so a tap on any of it opens the card's sheet rather than what the section shows.
                 Box(
@@ -401,7 +459,7 @@ private fun SectionCard(
             }
             Column {
                 Handle(block.id, reorder, onStart = start, onEnd = letGo)
-                IconButton(R.drawable.ic_remove, removeLabel, onRemove)
+                IconButton(R.drawable.ic_remove, removeLabel, { actions.onRemove(block) })
             }
         }
     }
@@ -466,12 +524,15 @@ private fun AddCard(onAdd: () -> Unit, modifier: Modifier = Modifier) {
  * look, its lines and its number of cards in a row. Past [MiniatureMost] it is cut off and fades into [fadeTo].
  */
 @Composable
-private fun Miniature(width: Dp, fadeTo: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun Miniature(width: Dp, fadeTo: () -> Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val fade: @Composable () -> Unit = {
-        Box(
+        Spacer(
             Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(fadeTo.copy(alpha = 0f), fadeTo))),
+                .drawBehind {
+                    val color = fadeTo()
+                    drawRect(Brush.verticalGradient(listOf(color.copy(alpha = 0f), color)))
+                },
         )
     }
     Layout(listOf(content, fade), modifier.clipToBounds()) { (sections, fades), constraints ->
@@ -518,20 +579,6 @@ private fun summaryOf(block: HomeBlock, sources: HomeSources): String {
     return listOfNotNull(what, look).joinToString(SEPARATOR).ifEmpty { stringResource(block.kind.aboutRes()) }
 }
 
-/** Accessibility actions that move the section at [index] one place, as a drag would. */
-@Composable
-private fun movesOf(blocks: List<HomeBlock>, index: Int, onOrder: (List<String>) -> Unit): List<CustomAccessibilityAction> {
-    val up = stringResource(R.string.shopping_move_up)
-    val down = stringResource(R.string.shopping_move_down)
-    return remember(blocks, index, up, down, onOrder) {
-        val ids = blocks.map { it.id }
-        buildList {
-            if (index > 0) add(CustomAccessibilityAction(up) { onOrder(ids.moved(index, index - 1)).let { true } })
-            if (index < ids.lastIndex) add(CustomAccessibilityAction(down) { onOrder(ids.moved(index, index + 1)).let { true } })
-        }
-    }
-}
-
 /** The sections in the order of [ids] while one is dragged; any not named keep theirs after them. */
 internal fun List<HomeBlock>.inOrder(ids: List<String>?): List<HomeBlock> {
     if (ids == null) return this
@@ -553,12 +600,15 @@ private fun HomeKind.waitsRes(): Int =
 
         HomeKind.Cookbooks -> R.string.home_waits_cookbooks
 
-        HomeKind.Today, HomeKind.Week, HomeKind.Saved, HomeKind.Cookbook -> R.string.home_waits_first
+        HomeKind.Today, HomeKind.Week, HomeKind.Saved, HomeKind.Cookbook, HomeKind.Pinned -> R.string.home_waits_first
 
         HomeKind.Ideas, HomeKind.Quick, HomeKind.Newest, HomeKind.Random, HomeKind.NotCooked, HomeKind.LongAgo,
         HomeKind.CookedLately, HomeKind.CookedOften, HomeKind.TopRated,
         -> R.string.home_waits_recipes
     }
+
+/** The sections on the cards are not to be tapped into, so they do nothing. */
+private val Inert = HomeActions()
 
 /** A lifted card grows by this share, as if picked up. */
 private const val LIFT_GROWTH = 0.02f

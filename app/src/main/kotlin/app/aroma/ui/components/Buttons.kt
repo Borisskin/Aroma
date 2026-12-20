@@ -61,6 +61,9 @@ val ButtonHeight: Dp = 48.dp
 /** Fits inside a box. */
 val CompactButtonHeight: Dp = 36.dp
 
+/** A compact button's room on either side of its label. */
+val CompactButtonPadding: Dp = Space.s16
+
 /** How far a compact button's touch area reaches past its pill, above and below; spacing is measured from the pill. */
 val CompactButtonReach: Dp = (TouchTarget - CompactButtonHeight) / 2
 
@@ -220,7 +223,7 @@ private fun ButtonFrame(
                     // Drawn, not composed, so the animated fill causes no recomposition.
                     .drawBehind { drawRect(fill()) }
                     .indication(interaction, if (onInk) PressTintOnInk else PressTint)
-                    .padding(horizontal = if (height == CompactButtonHeight) Space.s16 else Space.s24, vertical = Space.s8),
+                    .padding(horizontal = if (height == CompactButtonHeight) CompactButtonPadding else Space.s24, vertical = Space.s8),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) { label(content) }

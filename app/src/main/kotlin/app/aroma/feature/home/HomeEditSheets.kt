@@ -43,6 +43,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -101,7 +102,8 @@ private val Catalog =
                 HomeKind.CookedOften,
                 HomeKind.TopRated,
             ),
-        R.string.home_group_collections to listOf(HomeKind.Saved, HomeKind.Cookbook, HomeKind.Category, HomeKind.Tag, HomeKind.Cookbooks),
+        R.string.home_group_collections to
+            listOf(HomeKind.Pinned, HomeKind.Saved, HomeKind.Cookbook, HomeKind.Category, HomeKind.Tag, HomeKind.Cookbooks),
     )
 
 /** Needs a cookbook, category, tag or shopping list chosen before it is added. */
@@ -118,12 +120,14 @@ internal fun HomeAddSheet(
     sources: HomeSources,
     onAdd: (HomeKind, String?) -> Unit,
     onNewCookbook: (String) -> Unit,
+    onNewList: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberFullSheetState()
     val scope = rememberCoroutineScope()
     var choosing by rememberSaveable { mutableStateOf<HomeKind?>(null) }
     var naming by rememberSaveable { mutableStateOf(false) }
+    var listNaming by rememberSaveable { mutableStateOf(false) }
     val add = { kind: HomeKind, source: String? -> scope.hideThen(sheetState) { onAdd(kind, source) } }
     BackHandler(enabled = choosing != null) { choosing = null }
     AromaBottomSheet(
@@ -144,7 +148,16 @@ internal fun HomeAddSheet(
                     .padding(bottom = Space.s16),
             ) {
                 if (kind == null) {
-                    Kinds(blocks, onPick = { picked -> if (picked.asksSource) choosing = picked else add(picked, null) })
+                    Kinds(blocks, onPick = { picked ->
+                        when {
+                            // A list of its own starts with its name.
+                            picked == HomeKind.Pinned -> listNaming = true
+
+                            picked.asksSource -> choosing = picked
+
+                            else -> add(picked, null)
+                        }
+                    })
                 } else {
                     Sources(kind, blocks, sources, onPick = { add(kind, it) }, onNewCookbook = { naming = true })
                 }
@@ -161,6 +174,18 @@ internal fun HomeAddSheet(
                 scope.hideThen(sheetState) { onNewCookbook(name) }
             },
             onDismiss = { naming = false },
+        )
+    }
+    if (listNaming) {
+        NameDialog(
+            title = stringResource(R.string.home_list_new),
+            initial = "",
+            confirmLabel = stringResource(R.string.action_add),
+            onConfirm = { name ->
+                listNaming = false
+                scope.hideThen(sheetState) { onNewList(name) }
+            },
+            onDismiss = { listNaming = false },
         )
     }
 }
@@ -245,7 +270,8 @@ private fun Sources(
 /**
  * What can be changed about a section: its name, its look, the order of its recipes and the shopping list it shows.
  * A choice shows on Home at once, behind the sheet, and the name once the keyboard is done or the sheet closes. The
- * order by hand is set in a sheet of its own, which [onArrange] opens.
+ * order by hand is set in a sheet of its own, which [onArrange] opens. A list of Home's own shows [count], the
+ * recipes it holds, and [onPick] picks them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -256,6 +282,8 @@ internal fun HomeBlockSheet(
     onArrange: (HomeBlock) -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
+    count: Int = block.arranged.size,
+    onPick: () -> Unit = {},
 ) {
     val sheetState = rememberFullSheetState()
     val scope = rememberCoroutineScope()
@@ -295,6 +323,20 @@ internal fun HomeBlockSheet(
                                 keepName()
                                 focus.clearFocus()
                             }),
+                    )
+                }
+            }
+            // A list of its own is filled here as well as from each recipe.
+            if (kind == HomeKind.Pinned) {
+                SheetGroup(
+                    title = stringResource(R.string.home_block_recipes),
+                    actionLabel = stringResource(R.string.action_add),
+                    onAction = { scope.hideThen(sheetState, onPick) },
+                ) {
+                    Text(
+                        pluralStringResource(R.plurals.home_list_recipes, count, count),
+                        style = AromaTheme.type.bodySmall,
+                        modifier = Modifier.padding(horizontal = PageMargin),
                     )
                 }
             }

@@ -209,6 +209,8 @@ data class HomeActions(
     val onOpenCookbooks: () -> Unit = {},
     /** Files recipes into a cookbook from a list of them all. */
     val onAddRecipes: (Cookbook) -> Unit = {},
+    /** Pins recipes to one of Home's lists from a list of them all. */
+    val onPickRecipes: (HomeBlock) -> Unit = {},
     /** Opens Home's edit mode, at the section of the id given or at the top. */
     val onCustomize: (String?) -> Unit = {},
 )
@@ -445,7 +447,7 @@ private fun HomeHeader(state: HomeUiState, actions: HomeActions, modifier: Modif
             val beside = maxWidth - PageMargin - (PageMargin - IconButtonReach) - Space.s8 - TouchTarget * (if (withSearch) 2 else 1)
             val style =
                 with(LocalDensity.current) {
-                    remember(greeting, sizes, beside) { greetingStyle(measurer, greeting, sizes, beside.roundToPx()) }
+                    remember(greeting, sizes, beside) { fittedTitleStyle(measurer, greeting, sizes, beside.roundToPx()) }
                 }
             LargeHeader(title = greeting, titleStyle = style, subtitle = { Subtitle(date) }) { buttons() }
         }
@@ -453,13 +455,14 @@ private fun HomeHeader(state: HomeUiState, actions: HomeActions, modifier: Modif
 }
 
 /**
- * Of [sizes], the page title's and the next on the scale, the largest at which [greeting] takes the fewest lines in
- * [width] with every word whole, as titles are set without hyphens; the smallest if a word is too wide even there.
+ * Of [sizes], the page title's and the next on the scale, the largest at which [title], such as Home's greeting,
+ * takes the fewest lines in [width] with every word whole, as titles are set without hyphens; the smallest if a word
+ * is too wide even there.
  */
-internal fun greetingStyle(measurer: TextMeasurer, greeting: String, sizes: List<TextStyle>, width: Int): TextStyle {
-    val whole = sizes.map { it.copy(hyphens = Hyphens.None) }.filter { measurer.longestWord(greeting, it) <= width }
+internal fun fittedTitleStyle(measurer: TextMeasurer, title: String, sizes: List<TextStyle>, width: Int): TextStyle {
+    val whole = sizes.map { it.copy(hyphens = Hyphens.None) }.filter { measurer.longestWord(title, it) <= width }
     if (whole.isEmpty()) return sizes.last()
-    val lines = whole.map { it to measurer.measure(greeting.breakable(), it, constraints = Constraints(maxWidth = width)).lineCount }
+    val lines = whole.map { it to measurer.measure(title.breakable(), it, constraints = Constraints(maxWidth = width)).lineCount }
     val fewest = lines.minOf { it.second }
     return lines.first { it.second == fewest }.first
 }

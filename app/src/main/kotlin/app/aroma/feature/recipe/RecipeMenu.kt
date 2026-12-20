@@ -17,7 +17,7 @@ import app.aroma.ui.components.ItemActions
 import app.aroma.ui.components.RecipeMetaLine
 import java.time.LocalDate
 
-enum class RecipeMenuSheet { Actions, Plan, Shop, Cookbooks }
+enum class RecipeMenuSheet { Actions, Plan, Shop, Pins, Cookbooks }
 
 /**
  * The sheets of a recipe card's long-press menu, or of a recipe's page; [recipe] is the held card's, and stays set after
@@ -97,6 +97,7 @@ fun RecipeActionsMenu(
     onCook: () -> Unit,
     onPlan: () -> Unit,
     onShop: () -> Unit,
+    onPin: () -> Unit,
     onCookbook: () -> Unit,
     onToggleFavorite: () -> Unit,
     onShare: () -> Unit,
@@ -112,6 +113,7 @@ fun RecipeActionsMenu(
                 ItemAction(R.drawable.ic_cooking, stringResource(R.string.recipe_start_cooking), onClick = onCook),
                 ItemAction(R.drawable.ic_calendar_add, stringResource(R.string.recipe_add_to_plan), onClick = onPlan),
                 ItemAction(R.drawable.ic_basket_add, stringResource(R.string.recipe_add_to_list), onClick = onShop),
+                ItemAction(R.drawable.ic_pin, stringResource(R.string.recipe_pin), onClick = onPin),
                 ItemAction(R.drawable.ic_book_add, stringResource(R.string.recipe_add_to_cookbook), onClick = onCookbook),
                 ItemAction(
                     if (isFavorite) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,

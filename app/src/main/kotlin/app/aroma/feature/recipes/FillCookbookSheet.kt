@@ -116,13 +116,21 @@ class FillCookbookViewModel(
     }
 }
 
-/** Under the cookbook's name, every recipe with a check for being in it; a tap files it in or out at once. */
+/** A recipe to pick: [held] in the collection; [canChange] is false where a tap cannot change that, as for a cookbook by rule. */
+data class PickChoice(val recipe: RecipeSummary, val held: Boolean, val canChange: Boolean = true)
+
+/**
+ * Under the collection's [title], every recipe with a check for being in it; a tap puts it in or takes it out at once.
+ * [choices] is null until loaded. Serves cookbooks and Home's lists alike.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FillCookbookSheet(
-    state: FillCookbookUiState,
+fun PickRecipesSheet(
+    title: String,
+    query: String,
+    choices: List<PickChoice>?,
     onSearch: (String) -> Unit,
-    onToggle: (FillChoice) -> Unit,
+    onToggle: (PickChoice) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -131,19 +139,19 @@ fun FillCookbookSheet(
     val haptics = LocalHapticFeedback.current
     AromaBottomSheet(
         onDismiss = onDismiss,
-        title = state.cookbook?.name.orEmpty(),
+        title = title,
         modifier = modifier,
         sheetState = sheetState,
         meta = { Text(stringResource(R.string.cookbook_add_recipes), style = AromaTheme.type.bodySmall) },
     ) {
         PillField(
-            value = state.query,
+            value = query,
             onValueChange = onSearch,
             placeholder = stringResource(R.string.search_recipes_hint),
             modifier = Modifier.padding(horizontal = PageMargin),
         )
-        val choices = state.choices.orEmpty()
-        if (state.choices != null && choices.isEmpty()) {
+        val found = choices.orEmpty()
+        if (choices != null && found.isEmpty()) {
             Text(
                 text = stringResource(R.string.plan_search_empty),
                 style = AromaTheme.type.bodySmall,
@@ -158,7 +166,7 @@ fun FillCookbookSheet(
             contentPadding = PaddingValues(start = PageMargin, end = PageMargin, top = Space.s16),
             verticalArrangement = Arrangement.spacedBy(Space.s12),
         ) {
-            items(choices, key = { it.recipe.id }) { choice ->
+            items(found, key = { it.recipe.id }) { choice ->
                 RecipeRow(
                     title = choice.recipe.name,
                     image = choice.recipe.photo,
@@ -167,7 +175,7 @@ fun FillCookbookSheet(
                     modifier =
                         Modifier.toggleable(
                             value = choice.held,
-                            enabled = choice.change != null,
+                            enabled = choice.canChange,
                             role = Role.Checkbox,
                             onValueChange = {
                                 haptics.performHapticFeedback(

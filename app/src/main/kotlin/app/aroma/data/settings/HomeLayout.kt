@@ -27,6 +27,9 @@ enum class HomeKind(val own: HomeLook) {
     Category(HomeLook.Row),
     Tag(HomeLook.Row),
     Cookbooks(HomeLook.Row),
+
+    /** A list of its own, holding the recipes pinned to it in [HomeBlock.arranged]; on this phone only, as Home is. */
+    Pinned(HomeLook.Row),
     ;
 
     /** The looks to choose from, in the same order for every kind. */
@@ -48,10 +51,10 @@ enum class HomeKind(val own: HomeLook) {
     val sourced: Boolean get() = this == Cookbook || this == Category || this == Tag
 
     /** Its recipes follow the [HomeOrder] chosen, a hand-made one included. */
-    val ordered: Boolean get() = this == Saved || sourced
+    val ordered: Boolean get() = this == Saved || this == Pinned || sourced
 
-    /** On Home at most once; cookbooks, categories, tags and shopping lists may each have a section of their own. */
-    val once: Boolean get() = !sourced && this != Shopping
+    /** On Home at most once; cookbooks, categories, tags, shopping lists and lists of its own may each have several. */
+    val once: Boolean get() = !sourced && this != Shopping && this != Pinned
 
     /** A tonal box for the day: what is planned, to buy, at hand or to rate. */
     val boxed: Boolean get() = this == Today || this == Week || this == Shopping || this == Pantry || this == Rating
@@ -189,8 +192,9 @@ object HomeLayout {
     private val Spaces = Regex("""\s+""")
 }
 
-/** Whether this section shows [kind] from [source], so a second one would repeat it. */
-fun HomeBlock.sameAs(kind: HomeKind, source: String?): Boolean = this.kind == kind && (kind.once || this.source == source)
+/** Whether this section shows [kind] from [source], so a second one would repeat it; a list of its own never repeats one. */
+fun HomeBlock.sameAs(kind: HomeKind, source: String?): Boolean =
+    this.kind == kind && kind != HomeKind.Pinned && (kind.once || this.source == source)
 
 fun List<HomeBlock>.has(kind: HomeKind, source: String? = null): Boolean = any { it.sameAs(kind, source) }
 
@@ -213,7 +217,34 @@ fun List<HomeBlock>.removing(id: String): List<HomeBlock> = filterNot { it.id ==
 
 /** Puts a removed section back at [index], unless Home has it again. */
 fun List<HomeBlock>.restoring(block: HomeBlock, index: Int): List<HomeBlock> =
-    if (any { it.sameAs(block.kind, block.source) }) this else toMutableList().apply { add(index.coerceIn(0, size), block) }
+    if (any { it.id == block.id || it.sameAs(block.kind, block.source) }) {
+        this
+    } else {
+        toMutableList().apply { add(index.coerceIn(0, size), block) }
+    }
+
+/**
+ * A list of its own named [name], holding [recipes] in that order. [first] puts it where Home is seen first, after the
+ * boxes Home opens with, as for one made while pinning a recipe; else it comes last.
+ */
+fun List<HomeBlock>.addingList(name: String, recipes: List<String> = emptyList(), first: Boolean = false): List<HomeBlock> {
+    val list =
+        HomeBlock(
+            id = UUID.randomUUID().toString(),
+            kind = HomeKind.Pinned,
+            title = HomeLayout.titleOf(name),
+            arranged = recipes.distinct(),
+        )
+    if (!first) return this + list
+    val at = indexOfFirst { !it.kind.boxed }.takeIf { it >= 0 } ?: size
+    return toMutableList().apply { add(at, list) }
+}
+
+/** Pins [recipe] to the list [id], first in it so it shows straight away, or takes it out of the list. */
+fun List<HomeBlock>.togglingRecipe(id: String, recipe: String): List<HomeBlock> =
+    changing(id) { list ->
+        list.copy(arranged = if (recipe in list.arranged) list.arranged - recipe else listOf(recipe) + list.arranged)
+    }
 
 fun List<HomeBlock>.moving(from: Int, to: Int): List<HomeBlock> {
     if (from !in indices || to !in indices || from == to) return this

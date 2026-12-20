@@ -34,6 +34,8 @@ data class RecipeQuery(
     val cookedAtLeast: Int? = null,
     /** Only recipes rated at least this many stars. */
     val minRating: Int? = null,
+    /** Only these recipes, such as those pinned to a list on Home; none for an empty list. */
+    val ids: List<String>? = null,
     val sort: RecipeSort = RecipeSort.Newest,
     /** The same seed gives the same [RecipeSort.Random] order. */
     val seed: String? = null,

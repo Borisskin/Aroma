@@ -236,6 +236,19 @@
     <string name="home_no_categories">No categories yet</string>
     <string name="home_no_tags">No tags yet</string>
     <string name="collection_empty">No recipes here yet</string>
+    <string name="home_kind_pinned">My list</string>
+    <string name="home_about_pinned">Recipes you pin yourself</string>
+    <string name="recipe_pin">Pin to Home</string>
+    <string name="recipe_pin_hint">The lists on your Home</string>
+    <string name="home_lists_none">No lists of your own yet</string>
+    <string name="home_list_new">New list</string>
+    <string name="home_list_pin">Pin</string>
+    <string name="home_list_empty">Nothing pinned yet</string>
+    <string name="home_block_recipes">Recipes</string>
+    <plurals name="home_list_recipes">
+        <item quantity="one">%d recipe</item>
+        <item quantity="other">%d recipes</item>
+    </plurals>
 
     <!-- What can I cook: dishes from what is at hand -->
     <string name="pantry_title">What can I cook?</string>

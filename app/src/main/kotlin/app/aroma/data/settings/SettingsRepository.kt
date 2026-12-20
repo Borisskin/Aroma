@@ -191,7 +191,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     /**
      * Clears personal data when all data is deleted; appearance and cooking preferences stay. Home keeps its
-     * sections but those of cookbooks, categories and tags, and forgets the lists and orders it was set to.
+     * sections but those of cookbooks, categories and tags, and forgets the shopping lists, orders and pinned
+     * recipes it was set to; its lists of its own stay, empty.
      */
     suspend fun forgetData() =
         dataStore.edit { prefs ->
@@ -199,11 +200,13 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             prefs.remove(Keys.lastShoppingList)
             prefs.remove(Keys.pantry)
             prefs.remove(Keys.pantryDay)
-            // Without their lists, shopping sections would repeat one another.
+            // Without their lists, shopping sections would repeat one another; lists of Home's own stay, emptied.
+            val kept = home(prefs).filterNot { it.kind.sourced }.map { it.copy(source = null, arranged = emptyList()) }
             val home =
-                home(
-                    prefs,
-                ).filterNot { it.kind.sourced }.map { it.copy(source = null, arranged = emptyList()) }.distinctBy { it.kind }
+                kept.filterIndexed { index, block ->
+                    block.kind == HomeKind.Pinned ||
+                        kept.indexOfFirst { it.kind == block.kind } == index
+                }
             prefs[Keys.home] = HomeLayout.write(home)
         }
 

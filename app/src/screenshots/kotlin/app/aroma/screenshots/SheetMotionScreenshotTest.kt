@@ -53,6 +53,7 @@ class SheetMotionScreenshotTest(private val look: Look) : ScreenshotTest() {
                             onCook = {},
                             onPlan = {},
                             onShop = {},
+                            onPin = {},
                             onCookbook = {},
                             onToggleFavorite = {},
                             onShare = {},

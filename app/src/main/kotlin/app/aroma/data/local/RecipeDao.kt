@@ -91,6 +91,9 @@ abstract class RecipeDao {
     @Query("SELECT photoId FROM recipe WHERE photoId IS NOT NULL")
     abstract suspend fun photoIds(): List<String>
 
+    @Query("SELECT id FROM recipe WHERE id IN (:ids)")
+    abstract suspend fun existing(ids: List<String>): List<String>
+
     @Upsert
     abstract suspend fun upsert(recipe: RecipeEntity)
 

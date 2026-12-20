@@ -46,7 +46,7 @@ class HomeSettingsTest {
         }
 
     @Test
-    fun `deleting all data keeps Home's sections but those of cookbooks, categories and tags`() =
+    fun `deleting all data keeps Home's sections but those of cookbooks, categories and tags, and empties its lists`() =
         runBlocking {
             settings.setHome(
                 HomeLayout.DEFAULT
@@ -54,15 +54,23 @@ class HomeSettingsTest {
                     .adding(HomeKind.Shopping, "weekly")
                     .adding(HomeKind.Shopping, "party")
                     .adding(HomeKind.Saved)
-                    .changing("saved") { it.copy(title = "Leckereien", order = HomeOrder.Own, arranged = listOf("a", "b")) },
+                    .changing("saved") { it.copy(title = "Leckereien", order = HomeOrder.Own, arranged = listOf("a", "b")) }
+                    .addingList("Für Gäste", listOf("c"))
+                    .addingList("Sonntags", listOf("d")),
             )
 
             settings.forgetData()
 
             val home = home()
-            assertEquals(HomeLayout.DEFAULT.map { it.kind } + HomeKind.Shopping + HomeKind.Saved, home.map { it.kind })
+            assertEquals(
+                HomeLayout.DEFAULT.map { it.kind } + HomeKind.Shopping + HomeKind.Saved + HomeKind.Pinned + HomeKind.Pinned,
+                home.map { it.kind },
+            )
+            val lists = home.filter { it.kind == HomeKind.Pinned }
+            assertEquals(listOf("Für Gäste", "Sonntags"), lists.map { it.title })
+            assertEquals(listOf(emptyList<String>(), emptyList()), lists.map { it.arranged })
             assertNull("the current list in place of one deleted", home.single { it.kind == HomeKind.Shopping }.source)
-            val saved = home.last()
+            val saved = home.single { it.kind == HomeKind.Saved }
             assertEquals("Leckereien", saved.title)
             assertEquals(emptyList<String>(), saved.arranged)
         }

@@ -192,6 +192,8 @@ data class RecipeActions(
     val onDelete: () -> Unit = {},
     val onOrganize: () -> Unit = {},
     val onAddToCookbook: () -> Unit = {},
+    /** Pins the recipe to Home's lists of its own. */
+    val onPin: () -> Unit = {},
     val onRework: (translate: Boolean) -> Unit = {},
 )
 
@@ -573,6 +575,7 @@ private fun MoreMenu(actions: RecipeActions, menu: PageMenu, place: IconButtonPl
         AromaDropdownMenu(expanded = open, onDismiss = { open = false }) {
             AromaMenuItem(stringResource(R.string.action_edit), R.drawable.ic_edit, { choose(actions.onEdit) })
             AromaMenuItem(stringResource(R.string.organizers_title), R.drawable.ic_tag, { choose(actions.onOrganize) })
+            AromaMenuItem(stringResource(R.string.recipe_pin), R.drawable.ic_pin, { choose(actions.onPin) })
             AromaMenuItem(stringResource(R.string.recipe_add_to_cookbook), R.drawable.ic_book_add, { choose(actions.onAddToCookbook) })
             AromaMenuItem(stringResource(R.string.recipe_rate), R.drawable.ic_star, { choose(menu.onRate) })
             menu.onRework?.let { AromaMenuItem(stringResource(R.string.recipe_rework), R.drawable.ic_sparkle, { choose(it) }) }

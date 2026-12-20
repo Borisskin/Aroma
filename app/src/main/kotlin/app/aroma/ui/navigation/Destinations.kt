@@ -87,6 +87,8 @@ import app.aroma.feature.home.HomeScreen
 import app.aroma.feature.home.HomeSectionViewModel
 import app.aroma.feature.home.HomeUiState
 import app.aroma.feature.home.HomeViewModel
+import app.aroma.feature.home.PinPickerViewModel
+import app.aroma.feature.home.PinSheet
 import app.aroma.feature.home.shownTitle
 import app.aroma.feature.home.titleIn
 import app.aroma.feature.mealplan.AddMealSheet
@@ -123,8 +125,9 @@ import app.aroma.feature.recipes.CookbookEvent
 import app.aroma.feature.recipes.CookbooksActions
 import app.aroma.feature.recipes.CookbooksScreen
 import app.aroma.feature.recipes.CookbooksViewModel
-import app.aroma.feature.recipes.FillCookbookSheet
 import app.aroma.feature.recipes.FillCookbookViewModel
+import app.aroma.feature.recipes.PickChoice
+import app.aroma.feature.recipes.PickRecipesSheet
 import app.aroma.feature.recipes.RecipeFilter
 import app.aroma.feature.recipes.RecipesActions
 import app.aroma.feature.recipes.RecipesScreen
@@ -183,8 +186,10 @@ fun HomeDestination(
     val menu = remember { RecipeMenuState() }
     val resources = LocalResources.current
     var filling by rememberSaveable { mutableStateOf<String?>(null) }
-    // Home is arranged where it stands; leaving it ends that.
-    var editing by remember { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf<String?>(null) }
+    // Home is arranged where it stands; leaving it ends that. Asked for from the settings, Home comes back arranged at
+    // once, as the settings close, rather than fading from its sections to their cards after.
+    var editing by remember { mutableStateOf(editRequest) }
     var focus by remember { mutableStateOf<String?>(null) }
     // One-shot from the settings: Home opens arranged where it stands.
     val consumeEdit by rememberUpdatedState(onEditRequestConsume)
@@ -249,6 +254,7 @@ fun HomeDestination(
                 onOpenCookbook = { nav.navigate(CollectionRoute(CollectionKind.Cookbook, it.name, it.id, it.description)) },
                 onOpenCookbooks = { nav.navigate(CookbooksRoute) },
                 onAddRecipes = { filling = it.id },
+                onPickRecipes = { picking = it.id },
                 onCustomize = { id ->
                     focus = id
                     editing = true
@@ -256,10 +262,11 @@ fun HomeDestination(
             ),
         editing = editing,
         focus = focus,
-        editActions = homeEditing(state, edit, snackbar, onDone = { editing = false }),
+        editActions = homeEditing(state, edit, snackbar, onDone = { editing = false }, onPick = { picking = it }),
     )
     RecipeMenu(menu, nav, snackbar)
     filling?.let { id -> FillCookbook(id, snackbar, onClose = { filling = null }) }
+    picking?.let { id -> PickForList(id, onClose = { picking = null }) }
 }
 
 /**
@@ -267,7 +274,13 @@ fun HomeDestination(
  * the order of a section's recipes. Taking a section off or setting Home back can be undone.
  */
 @Composable
-private fun homeEditing(state: HomeUiState, edit: HomeEditViewModel, snackbar: SnackbarHostState, onDone: () -> Unit): HomeEditActions {
+private fun homeEditing(
+    state: HomeUiState,
+    edit: HomeEditViewModel,
+    snackbar: SnackbarHostState,
+    onDone: () -> Unit,
+    onPick: (String) -> Unit,
+): HomeEditActions {
     val resources = LocalResources.current
     var adding by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
@@ -307,6 +320,10 @@ private fun homeEditing(state: HomeUiState, edit: HomeEditViewModel, snackbar: S
                 adding = false
                 edit.addCookbook(name)
             },
+            onNewList = { name ->
+                adding = false
+                edit.addList(name)
+            },
             onDismiss = { adding = false },
         )
     }
@@ -315,6 +332,7 @@ private fun homeEditing(state: HomeUiState, edit: HomeEditViewModel, snackbar: S
         val keep: (HomeBlock) -> Unit = { changed ->
             edit.change(block.id) { it.copy(title = changed.title, look = changed.look, order = changed.order, source = changed.source) }
         }
+        val count by remember(block.arranged) { edit.pinnedCount(block) }.collectAsStateWithLifecycle(block.arranged.size)
         HomeBlockSheet(
             block = block,
             sources = state.sources,
@@ -329,6 +347,11 @@ private fun homeEditing(state: HomeUiState, edit: HomeEditViewModel, snackbar: S
                 edit.remove(block.id)
             },
             onDismiss = { opened = null },
+            count = count,
+            onPick = {
+                opened = null
+                onPick(block.id)
+            },
         )
     }
     shown.firstOrNull { it.id == arranging }?.let { block ->
@@ -466,7 +489,7 @@ private fun CookbookBeside(cookbook: Cookbook, nav: NavController, snackbar: Sna
 /** Whether [kind] from [source] has a section on Home, null until known, and the way to put it there or take it off. */
 @Composable
 private fun rememberHomePin(kind: HomeKind, source: String?, name: String, snackbar: SnackbarHostState): HomePin {
-    val vm = aromaViewModel(key = "homePin") { HomePinViewModel(settings) }
+    val vm = aromaViewModel(key = "homePin") { HomePinViewModel(settings, recipes) }
     val home by vm.home.collectAsStateWithLifecycle()
     val resources = LocalResources.current
     val shownName by rememberUpdatedState(name)
@@ -504,7 +527,33 @@ internal fun FillCookbook(id: String, snackbar: SnackbarHostState, onClose: () -
         vm.search("")
         vm.failures.collect { launch { snackbar.showSnackbar(resources.getString(it.titleRes())) } }
     }
-    FillCookbookSheet(state, onSearch = vm::search, onToggle = vm::toggle, onDismiss = onClose)
+    val choices = state.choices
+    PickRecipesSheet(
+        title = state.cookbook?.name.orEmpty(),
+        query = state.query,
+        choices = choices?.map { PickChoice(it.recipe, it.held, canChange = it.change != null) },
+        onSearch = vm::search,
+        onToggle = { picked -> choices?.firstOrNull { it.recipe.id == picked.recipe.id }?.let(vm::toggle) },
+        onDismiss = onClose,
+    )
+}
+
+/** Pins recipes to Home's list [id] from a list of them all. */
+@Composable
+internal fun PickForList(id: String, onClose: () -> Unit) {
+    val vm = aromaViewModel(key = "pick-$id") { PinPickerViewModel(recipes, settings, id) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    // Each time the sheet opens, it lists every recipe again.
+    LaunchedEffect(vm) { vm.search("") }
+    val list = state.list
+    PickRecipesSheet(
+        title = list?.title ?: stringResource(R.string.home_kind_pinned),
+        query = state.query,
+        choices = state.choices,
+        onSearch = vm::search,
+        onToggle = { vm.toggle(it.recipe.id) },
+        onDismiss = onClose,
+    )
 }
 
 /**
@@ -706,6 +755,7 @@ fun RecipeMenu(menu: RecipeMenuState, nav: NavController, snackbar: SnackbarHost
         onCook = { nav.navigate(CookRoute(target.id, 1.0)) },
         onPlan = { menu.sheet = RecipeMenuSheet.Plan },
         onShop = { menu.sheet = RecipeMenuSheet.Shop },
+        onPin = { menu.sheet = RecipeMenuSheet.Pins },
         onCookbook = { menu.sheet = RecipeMenuSheet.Cookbooks },
         onToggleFavorite = vm::toggleFavorite,
         onShare = { recipe?.let { share(context, shareText(it, resources)) } },
@@ -788,6 +838,22 @@ private fun RecipeMenuSheets(
                 onCreate = vm::addToNewCookbook,
                 onDismiss = { menu.sheet = null },
             )
+        }
+
+        RecipeMenuSheet.Pins -> {
+            // The held card's recipe, or the page's own.
+            val id = recipe?.id ?: menu.recipe?.id
+            if (id != null) {
+                val pins = aromaViewModel(key = "pins") { HomePinViewModel(settings, recipes) }
+                val lists by pins.lists.collectAsStateWithLifecycle()
+                PinSheet(
+                    recipeId = id,
+                    lists = lists,
+                    onToggle = { pins.togglePin(it, id) },
+                    onCreate = { pins.newList(it, id) },
+                    onDismiss = { menu.sheet = null },
+                )
+            }
         }
 
         RecipeMenuSheet.Actions, null -> {}
@@ -885,6 +951,7 @@ fun RecipeDestination(id: String, nav: NavController, snackbar: SnackbarHostStat
                 onDelete = vm::delete,
                 onOrganize = { organizing = true },
                 onAddToCookbook = { menu.sheet = RecipeMenuSheet.Cookbooks },
+                onPin = { menu.sheet = RecipeMenuSheet.Pins },
                 onRework = vm::rework,
             ),
         onTop = onTop,

@@ -39,6 +39,10 @@ private val Sans =
         Font(R.font.instrument_sans_medium, FontWeight.Medium),
     )
 
+/** Newsreader's ascent and cap height, in ems: where a capital's middle stands on a line of the serif. */
+internal const val SERIF_ASCENT = 0.735f
+internal const val SERIF_CAP_HEIGHT = 0.67f
+
 /** Centres lines in their line height, so text aligns with the boxes around it. */
 private val Centred = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 

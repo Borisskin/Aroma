@@ -65,7 +65,6 @@ import app.aroma.data.settings.HomeBlock
 import app.aroma.data.settings.HomeKind
 import app.aroma.data.settings.HomeLayout
 import app.aroma.data.settings.HomeLook
-import app.aroma.data.settings.HomeOrder
 import app.aroma.data.settings.IngredientsInSteps
 import app.aroma.data.settings.pinning
 import app.aroma.data.sync.FoundServer
@@ -99,6 +98,8 @@ import app.aroma.feature.home.HomeBlockSheet
 import app.aroma.feature.home.HomeScreen
 import app.aroma.feature.home.HomeSources
 import app.aroma.feature.home.HomeUiState
+import app.aroma.feature.home.PinSheet
+import app.aroma.feature.home.PinnedList
 import app.aroma.feature.home.RateReminder
 import app.aroma.feature.mealplan.AddMealSheet
 import app.aroma.feature.mealplan.MealPlanActions
@@ -129,6 +130,8 @@ import app.aroma.feature.recipes.CollectionsWidth
 import app.aroma.feature.recipes.CookbookEditorSheet
 import app.aroma.feature.recipes.CookbooksActions
 import app.aroma.feature.recipes.CookbooksScreen
+import app.aroma.feature.recipes.PickChoice
+import app.aroma.feature.recipes.PickRecipesSheet
 import app.aroma.feature.recipes.RecipeFilter
 import app.aroma.feature.recipes.RecipesActions
 import app.aroma.feature.recipes.RecipesScreen
@@ -351,16 +354,15 @@ class ScreensScreenshotTest(private val look: Look) : ScreenshotTest() {
             TabFrame(Tab.Home) { HomeScreen(homeFull.copy(pantry = listOf("Zucchini", "Feta", t("Reis", "Rice"))), HomeActions()) }
         }
 
-    /** A cookbook of treats on Home, named anew; [homeOwn] shows it in a grid, the editor lists it among the others. */
+    /** A list of treats pinned to Home; [homeOwn] shows it in a grid, the editor lists it among the others. */
     private val treats
         get() =
             HomeBlock(
                 id = "treats",
-                kind = HomeKind.Cookbook,
+                kind = HomeKind.Pinned,
                 title = t("Leckereien", "Treats"),
                 look = HomeLook.Grid,
-                order = HomeOrder.Own,
-                source = sample.cookbooks.last().id,
+                arranged = listOf(0, 2, 3, 4).map { sample.recipes[it].id },
             )
 
     private val homeSources
@@ -442,7 +444,7 @@ class ScreensScreenshotTest(private val look: Look) : ScreenshotTest() {
     fun homeAdd() =
         shoot("home_add") {
             homeEditPage()()
-            HomeAddSheet(homeEditing.blocks, homeSources, onAdd = { _, _ -> }, onNewCookbook = {}, onDismiss = {})
+            HomeAddSheet(homeEditing.blocks, homeSources, onAdd = { _, _ -> }, onNewCookbook = {}, onNewList = {}, onDismiss = {})
         }
 
     /** A section's name, look and order, its own order set by hand; a choice shows on Home behind it at once. */
@@ -459,6 +461,30 @@ class ScreensScreenshotTest(private val look: Look) : ScreenshotTest() {
         shoot("home_arrange") {
             homeEditPage()()
             HomeArrangeSheet(treats.title.orEmpty(), sample.recipes.take(5), onOrder = {}, onDismiss = {})
+        }
+
+    /** The recipes to pin to one of Home's lists, those pinned already ticked. */
+    @Test
+    fun homeListPick() =
+        shoot("home_list_pick") {
+            TabFrame(Tab.Home) { HomeScreen(homeOwn, HomeActions()) }
+            PickRecipesSheet(
+                title = treats.title.orEmpty(),
+                query = "",
+                choices = sample.recipes.map { PickChoice(it, held = it.id in treats.arranged) },
+                onSearch = {},
+                onToggle = {},
+                onDismiss = {},
+            )
+        }
+
+    /** A list of Home's own with nothing pinned to it yet, under today's meal. */
+    @Test
+    fun homeListEmpty() =
+        shoot("home_list_empty") {
+            val empty = HomeBlock("favorites", HomeKind.Pinned, title = t("Lieblingsgerichte", "Favorites"))
+            val blocks = homeOwn.blocks.take(1) + empty + homeOwn.blocks.drop(1)
+            TabFrame(Tab.Home) { HomeScreen(homeOwn.copy(blocks = blocks), HomeActions()) }
         }
 
     /** Foods of the sample recipes, most used first. */
@@ -759,6 +785,45 @@ class ScreensScreenshotTest(private val look: Look) : ScreenshotTest() {
             )
         }
 
+    /** The recipe's further actions, pinning it to Home among them. */
+    @Test
+    fun recipeMore() =
+        shoot(
+            "recipe_more",
+            interact = { composeRule.onNodeWithContentDescription(t("Weitere Optionen", "More options")).performClick() },
+        ) { RecipeScreen(recipeState(sample.recipe), RecipeActions()) }
+
+    /** Home's own lists to pin a recipe to: one holds it, the other not yet. */
+    @Test
+    fun recipePins() {
+        val recipe = sample.recipe
+        val guests =
+            HomeBlock(
+                id = "guests",
+                kind = HomeKind.Pinned,
+                title = t("Für Gäste", "For guests"),
+                look = HomeLook.List,
+                arranged =
+                    sample.recipes
+                        .filter { it.id != recipe.id }
+                        .take(2)
+                        .map { it.id },
+            )
+        shoot("recipe_pins") {
+            RecipeScreen(recipeState(recipe), RecipeActions())
+            val lists = listOf(treats.copy(arranged = listOf(recipe.id) + treats.arranged), guests).map { PinnedList(it, it.arranged.size) }
+            PinSheet(recipe.id, lists, onToggle = {}, onCreate = {}, onDismiss = {})
+        }
+    }
+
+    /** Before Home has a list of its own, the sheet starts one. */
+    @Test
+    fun recipePinsFirst() =
+        shoot("recipe_pins_first") {
+            RecipeScreen(recipeState(sample.recipe), RecipeActions())
+            PinSheet(sample.recipe.id, emptyList(), onToggle = {}, onCreate = {}, onDismiss = {})
+        }
+
     /** Cookbook sheet: one holding the recipe, one to add it to, and one filled by a Mealie-only rule. */
     @Test
     fun recipeCookbooks() {
@@ -790,6 +855,7 @@ class ScreensScreenshotTest(private val look: Look) : ScreenshotTest() {
                 onCook = {},
                 onPlan = {},
                 onShop = {},
+                onPin = {},
                 onCookbook = {},
                 onToggleFavorite = {},
                 onShare = {},

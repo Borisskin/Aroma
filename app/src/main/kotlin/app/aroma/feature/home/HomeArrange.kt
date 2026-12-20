@@ -103,8 +103,8 @@ internal fun HomeUiState.arrange(columns: Int): List<HomePart> {
                     suggested(block, pool.drop(turn) + pool.take(turn)) ?: continue
                 }
 
-                // Saved recipes and cookbooks say how to fill them; a category or tag without recipes has nothing to say.
-                HomeKind.Saved, HomeKind.Cookbook, HomeKind.Category, HomeKind.Tag -> {
+                // Saved recipes, cookbooks and lists say how to fill them; a category or tag without recipes has nothing to say.
+                HomeKind.Saved, HomeKind.Cookbook, HomeKind.Pinned, HomeKind.Category, HomeKind.Tag -> {
                     val recipes = chosen[block.id].orEmpty()
                     if (recipes.isEmpty() && (!hasRecipes || block.kind == HomeKind.Category || block.kind == HomeKind.Tag)) continue
                     BlockPart(block, recipes)
