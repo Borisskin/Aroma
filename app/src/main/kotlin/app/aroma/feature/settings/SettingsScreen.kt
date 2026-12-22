@@ -47,6 +47,7 @@ import app.aroma.data.backup.BackupStatus
 import app.aroma.data.settings.AppLanguage
 import app.aroma.data.settings.IngredientsInSteps
 import app.aroma.data.settings.ThemeMode
+import app.aroma.data.sync.SyncPause
 import app.aroma.data.sync.SyncStatus
 import app.aroma.data.update.UpdateState
 import app.aroma.ui.components.AromaAlertDialog
@@ -150,7 +151,7 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions, modifier: M
                     icon = R.drawable.ic_sync,
                     title = stringResource(R.string.settings_mealie),
                     status = syncStatus(state.sync),
-                    warning = state.sync.account != null && state.sync.failure != null,
+                    warning = state.sync.account != null && state.sync.hasSyncWarning(),
                     onClick = actions.onOpenMealie,
                 )
                 Separator(start = StatusTextEdge)
@@ -412,14 +413,24 @@ private fun backupStatus(backup: BackupStatus): String =
     }
 
 @Composable
-private fun syncStatus(sync: SyncStatus): String =
-    when {
+private fun syncStatus(sync: SyncStatus): String {
+    val pause = sync.progress?.pause
+    return when {
         sync.account == null -> stringResource(R.string.settings_mealie_off)
+        pause?.resumesAutomatically == true -> stringResource(R.string.mealie_sync_waiting)
+        pause != null -> stringResource(R.string.mealie_sync_paused)
         sync.running -> stringResource(R.string.settings_mealie_syncing)
+        sync.progress != null -> stringResource(R.string.mealie_sync_waiting)
         sync.failure != null -> stringResource(R.string.settings_mealie_failed)
         sync.lastSynced != null -> stringResource(R.string.settings_mealie_synced, dateTime(sync.lastSynced))
         else -> stringResource(R.string.settings_mealie_connected)
     }
+}
+
+private fun SyncStatus.hasSyncWarning(): Boolean {
+    val pause = progress?.pause
+    return if (pause != null) pause != SyncPause.Manual && !pause.resumesAutomatically else progress == null && failure != null
+}
 
 /** Marks a row that opens a page in the browser. */
 @Composable

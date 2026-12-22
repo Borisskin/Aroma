@@ -91,7 +91,7 @@ class MealieLegacyImportTest {
                 database
                     .mealie()
                     .recipeLinks()
-                    .single { it.mealieId == "r-soup" }
+                    .single { it.mealieId == SOUP }
                     .localId
             val soup = checkNotNull(recipes.get(soupId))
             assertEquals("Linsensuppe", soup.name)
@@ -166,15 +166,15 @@ class MealieLegacyImportTest {
                     "recipeCategory" to MealieJson.parseToJsonElement("""[{"id":"$soups","name":"Suppen","slug":"suppen"}]"""),
                     "recipeIngredient" to MealieJson.parseToJsonElement("""[{"note":"200 g rote Linsen","referenceId":"i1"}]"""),
                     "recipeInstructions" to MealieJson.parseToJsonElement("""[{"id":"s1","title":"","text":"Linsen kochen."}]"""),
-                    id = "r-soup",
+                    id = SOUP,
                 )
                 mealie.addRecipe(
                     "Apfelkuchen",
                     "recipeInstructions" to MealieJson.parseToJsonElement("""[{"id":"s2","title":"","text":"Backen."}]"""),
-                    id = "r-cake",
+                    id = CAKE,
                 )
                 mealie.addCookbook("Suppen", """recipe_category.id IN ["c-soup"]""")
-                mealie.plan(MONDAY.toString(), "dinner", "r-soup", id = 7)
+                mealie.plan(MONDAY.toString(), "dinner", SOUP, id = 7)
                 mealie.addLabel("Obst & Gemüse", id = "lb-produce")
                 mealie.addLabel("Milchprodukte", id = "lb-dairy")
                 mealie.addList(
@@ -243,18 +243,18 @@ class MealieLegacyImportTest {
         val soups = """{"id":"c-soup","name":"Suppen","slug":"suppen"}"""
         val quick = """{"id":"t-quick","name":"Schnell","slug":"schnell"}"""
         val soup =
-            """{"id":"r-soup","slug":"linsensuppe","name":"Linsensuppe","recipeCategory":[$soups],"tags":[$quick],""" +
+            """{"id":"$SOUP","slug":"linsensuppe","name":"Linsensuppe","recipeCategory":[$soups],"tags":[$quick],""" +
                 """"recipeIngredient":[{"note":"200 g rote Linsen","referenceId":"i1"}],""" +
                 """"recipeInstructions":[{"id":"s1","text":"Linsen kochen."}],""" +
                 """"dateAdded":"2026-01-02","updatedAt":"2026-03-04T10:00:00"}"""
-        db.execSQL("INSERT INTO recipe_detail (slug, id, json, cachedAt) VALUES ('linsensuppe', 'r-soup', ?, 0)", arrayOf<Any>(soup))
-        val cake = """{"id":"r-cake","slug":"apfelkuchen","name":"Apfelkuchen","dateAdded":"2026-02-03"}"""
+        db.execSQL("INSERT INTO recipe_detail (slug, id, json, cachedAt) VALUES ('linsensuppe', ?, ?, 0)", arrayOf<Any>(SOUP, soup))
+        val cake = """{"id":"$CAKE","slug":"apfelkuchen","name":"Apfelkuchen","dateAdded":"2026-02-03"}"""
         db.execSQL(
-            "INSERT INTO recipe_summary (id, slug, name, json, addedOn) VALUES ('r-cake', 'apfelkuchen', 'Apfelkuchen', ?, '2026-02-03')",
-            arrayOf<Any>(cake),
+            "INSERT INTO recipe_summary (id, slug, name, json, addedOn) VALUES (?, 'apfelkuchen', 'Apfelkuchen', ?, '2026-02-03')",
+            arrayOf<Any>(CAKE, cake),
         )
         cache("organizers", """{"categories":[$soups],"tags":[$quick]}""")
-        cache("ratings", """[{"recipeId":"r-soup","rating":4.0,"isFavorite":true}]""")
+        cache("ratings", """[{"recipeId":"$SOUP","rating":4.0,"isFavorite":true}]""")
         cache(
             "cookbook-covers",
             """[{"cookbook":{"id":"b-soups","name":"Suppen","queryFilterString":"recipe_category.id IN [\"c-soup\"]",""" +
@@ -264,7 +264,7 @@ class MealieLegacyImportTest {
         val sunday = MONDAY.plusDays(6)
         cache(
             "mealplan:$MONDAY:$sunday",
-            """{"start":"$MONDAY","end":"$sunday","entries":[{"id":7,"date":"$MONDAY","entryType":"dinner","recipeId":"r-soup"}]}""",
+            """{"start":"$MONDAY","end":"$sunday","entries":[{"id":7,"date":"$MONDAY","entryType":"dinner","recipeId":"$SOUP"}]}""",
         )
         val produce = """{"id":"lb-produce","name":"Obst & Gemüse"}"""
         val dairy = """{"id":"lb-dairy","name":"Milchprodukte"}"""
@@ -281,6 +281,8 @@ class MealieLegacyImportTest {
     }
 
     private companion object {
+        const val SOUP = "00000000-0000-4000-8000-000000000001"
+        const val CAKE = "00000000-0000-4000-8000-000000000002"
         val MONDAY: LocalDate = LocalDate.of(2026, 11, 23)
 
         /** Aroma 1.1's schema. */

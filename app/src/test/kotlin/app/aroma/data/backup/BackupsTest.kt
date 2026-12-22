@@ -1,10 +1,12 @@
 package app.aroma.data.backup
 
+import android.database.sqlite.SQLiteConstraintException
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.room.withTransaction
 import app.aroma.core.format.IngredientLines
 import app.aroma.core.format.MeasureSystem
 import app.aroma.core.model.CookbookRule
@@ -37,11 +39,16 @@ import app.aroma.data.settings.HomeOrder
 import app.aroma.data.settings.SettingsRepository
 import app.aroma.data.settings.ThemeMode
 import app.aroma.data.settings.adding
+import app.aroma.data.settings.addingList
 import app.aroma.data.settings.changing
 import app.aroma.data.settings.moving
 import app.aroma.data.sync.ServerReading
+import app.aroma.data.sync.SyncPhase
 import app.aroma.data.sync.mealie.MealieQueuedChange
 import app.aroma.data.sync.mealie.MealieRecipeLink
+import app.aroma.data.sync.mealie.MealieSyncPass
+import app.aroma.data.sync.mealie.SyncPhone
+import app.aroma.testing.FakeMealie
 import app.aroma.testing.LocalData
 import app.aroma.testing.PlainCipher
 import app.aroma.testing.SteppingClock
@@ -113,7 +120,11 @@ class BackupsTest {
     }
 
     /** A simulated phone with its data, settings, AI, its log of backups and backups capped by [limits]. */
-    private inner class Phone(name: String, limits: BackupLimits = BackupLimits()) : Closeable {
+    private inner class Phone(
+        name: String,
+        limits: BackupLimits = BackupLimits(),
+        afterReplacement: () -> Unit = {},
+    ) : Closeable {
         val data = LocalData(clock)
         val store = Breakable(PreferenceDataStoreFactory.create(scope = scope) { File(folder.root, "$name.preferences_pb") })
         val settings = SettingsRepository(store)
@@ -125,7 +136,23 @@ class BackupsTest {
             )
         val log = BackupLog(store)
         val backups =
-            Backups(data.database, data.recipes, data.photos, settings, ai, log, "1.2.0", clock, data.database.mealie()::forgetAll, limits)
+            Backups(
+                data.database,
+                data.recipes,
+                data.photos,
+                settings,
+                ai,
+                log,
+                "1.2.0",
+                clock,
+                data.database.mealie()::forgetAll,
+                limits,
+                withReplacement = { onCommitted, replace ->
+                    data.database.withTransaction { replace() }
+                    onCommitted()
+                    afterReplacement()
+                },
+            )
 
         fun export(): ByteArray = ByteArrayOutputStream().also { runBlocking { backups.export(it) } }.toByteArray()
 
@@ -300,6 +327,82 @@ class BackupsTest {
         }
         assertFalse(backup.decodeToString().contains(SECRET))
         assertFalse(entries(backup).values.any { it.decodeToString().contains(SECRET) })
+    }
+
+    @Test
+    fun `a scheduling failure after replacement keeps the restored data and settings`() {
+        val id = runBlocking { phone.data.recipes.add(Recipe(id = "", name = "Suppe", photo = phone.data.photos.save(jpeg()))) }
+        val expectedHome =
+            runBlocking {
+                phone.settings.setName("Mara")
+                phone.settings.changeHome { it.addingList("Suppen", listOf(id)) }
+                phone.settings.settings.first().home
+            }
+        val backup = phone.export()
+        val message = "Could not schedule Mealie sync"
+
+        Phone("replacement") {
+            throw IOException(message)
+        }.use { restored ->
+            val error = assertThrows(IOException::class.java) { restored.restore(backup, RestoreMode.Replace) }
+            assertEquals(message, error.message)
+            val recipe = requireNotNull(runBlocking { restored.data.recipes.get(id) })
+            assertEquals("Suppe", recipe.name)
+            val photo = requireNotNull(recipe.photo)
+            assertEquals(PhotoSize.entries.toList(), PhotoSize.entries.filter { restored.data.photos.has(photo, it) })
+            val settings = runBlocking { restored.settings.settings.first() }
+            assertEquals("Mara", settings.name)
+            assertEquals(expectedHome, settings.home)
+        }
+    }
+
+    @Test
+    fun `a failed replacement commit keeps the old settings and photos`() {
+        runBlocking {
+            phone.settings.setName("Mara")
+            phone.data.recipes.add(Recipe(id = "", name = "Suppe", photo = phone.data.photos.save(jpeg())))
+        }
+        val backup = phone.export()
+        FakeMealie().use { mealie ->
+            SyncPhone("failed-commit", folder.root, scope, clock).use { target ->
+                target.signIn(mealie.url, mealie.email, mealie.password)
+                val data = target.data
+                val links = data.database.mealie()
+                val session = checkNotNull(target.connection.session.value)
+                val pass = MealieSyncPass(
+                    id = "old-pass",
+                    connectionId = checkNotNull(session.connectionId),
+                    full = true,
+                    phase = SyncPhase.Catalog.name,
+                )
+                val sql = data.database.openHelper.writableDatabase
+                sql.execSQL("CREATE TABLE restore_guard (recipeId TEXT REFERENCES recipe(id) DEFERRABLE INITIALLY DEFERRED)")
+                val oldPhoto = requireNotNull(runBlocking { data.photos.save(jpeg()) })
+                runBlocking {
+                    other.settings.setName("Ada")
+                    links.saveSyncPass(pass)
+                    data.recipes.add(Recipe(id = "", name = "Brot", photo = oldPhoto))
+                }
+                val backups = Backups(
+                    data.database, data.recipes, data.photos, other.settings, other.ai, other.log, "1.2.0", clock,
+                    onReplaced = {
+                        links.forgetAll()
+                        sql.execSQL("INSERT INTO restore_guard VALUES ('missing-recipe')")
+                    },
+                    withReplacement = target.sync::withReplacement,
+                )
+
+                assertThrows(SQLiteConstraintException::class.java) {
+                    runBlocking { backups.restore({ ByteArrayInputStream(backup) }, RestoreMode.Replace) }
+                }
+
+                runBlocking {
+                    assertEquals("Ada", other.settings.settings.first().name)
+                    assertEquals(setOf(oldPhoto.id), data.photos.ids())
+                    assertTrue(PhotoSize.entries.all { data.photos.has(oldPhoto, it) })
+                }
+            }
+        }
     }
 
     @Test

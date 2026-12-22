@@ -6,6 +6,7 @@ import app.aroma.core.model.Filing
 import app.aroma.core.model.Ingredient
 import app.aroma.core.model.Organizer
 import app.aroma.core.model.Recipe
+import app.aroma.core.model.RecipeNote
 import app.aroma.core.model.RecipeTime
 import app.aroma.core.model.Step
 import kotlinx.serialization.KSerializer
@@ -35,7 +36,11 @@ data class EditorForm(
         @Serializable(OrganizerSerializer::class)
         Organizer,
     > = emptyList(),
+    val notes: List<EditorNote>? = null,
 )
+
+@Serializable
+data class EditorNote(val title: String, val text: String)
 
 fun EditorForm.filedAs(filing: Filing): EditorForm = copy(categories = filing.categories, tags = filing.tags)
 
@@ -76,6 +81,7 @@ object RecipeForms {
             steps = recipe.steps.map { it.text }.ifEmpty { listOf("") },
             categories = recipe.categories,
             tags = recipe.tags,
+            notes = recipe.notes.map { EditorNote(it.title, it.text) },
         )
 
     fun applied(recipe: Recipe, form: EditorForm, locale: Locale): Recipe {
@@ -108,6 +114,7 @@ object RecipeForms {
             steps = if (steps == before.steps.map { it.trim() }.filter { it.isNotEmpty() }) recipe.steps else steps(recipe, steps),
             categories = form.categories,
             tags = form.tags,
+            notes = form.notes?.map { RecipeNote(it.title, it.text) } ?: recipe.notes,
         )
     }
 

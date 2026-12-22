@@ -108,9 +108,10 @@ class MealieImports(
         val asked = links.claim(id)
         val claim = asked ?: claim(id, ClaimKind.Import, source.url)
         return keeping(claim) {
-            val made = (if (asked == null) answered(claim) { create(source, photos, onStep) } else null) ?: awaitMade(claim)
+            val slug = if (asked == null) answered(claim) { create(source, photos, onStep) } else null
+            val made = slug ?: awaitMade(claim)
             onStep(ImportStep.Saving)
-            take(claim, made)
+            take(claim, made, byId = slug == null)
         }
     }
 
@@ -259,11 +260,13 @@ class MealieImports(
         }
 
     /** Saves [made] as the import's recipe, or returns the recipe the sync already took after the claim expired. */
-    private suspend fun take(claim: MealieClaim, made: String): Recipe =
+    private suspend fun take(claim: MealieClaim, made: String, byId: Boolean): Recipe =
         sync.exclusive {
             val session = connection.session.value ?: throw AromaError.Unauthorized()
             val api = connection.api()
-            val server = mealieCall { api.recipeJson(made) }
+            val server = mealieCall {
+                api.recipeJson(made).checkedRecipeCard(expectedId = made.takeIf { byId }, expectedSlug = made.takeUnless { byId })
+            }
             val linked = links.recipeLinkOf(server.text("id").orEmpty())
             val round = SyncRound(api, session, database, recipes, photos, words, clock, full = false)
             round.organizers = OrganizerLinks.read(round)

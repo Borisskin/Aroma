@@ -1,5 +1,14 @@
 package app.aroma.feature.settings
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -7,29 +16,50 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import app.aroma.R
 import app.aroma.data.sync.AfterDisconnect
 import app.aroma.data.sync.SyncAccount
 import app.aroma.data.sync.SyncFailure
+import app.aroma.data.sync.SyncPause
+import app.aroma.data.sync.SyncPhase
+import app.aroma.data.sync.SyncProgress
+import app.aroma.data.sync.SyncScopeChanged
+import app.aroma.data.sync.SyncStopReason
 import app.aroma.ui.components.AromaBottomSheet
 import app.aroma.ui.components.DetailPage
 import app.aroma.ui.components.ErrorNote
@@ -37,6 +67,9 @@ import app.aroma.ui.components.IconButton
 import app.aroma.ui.components.LabeledSecureTextField
 import app.aroma.ui.components.LabeledTextField
 import app.aroma.ui.components.PrimaryButton
+import app.aroma.ui.components.RollingText
+import app.aroma.ui.components.RoomCloses
+import app.aroma.ui.components.RoomOpens
 import app.aroma.ui.components.Separator
 import app.aroma.ui.components.SettingsRow
 import app.aroma.ui.components.SheetAction
@@ -47,9 +80,12 @@ import app.aroma.ui.components.TonalBox
 import app.aroma.ui.components.hideThen
 import app.aroma.ui.components.rememberFullSheetState
 import app.aroma.ui.theme.AromaTheme
+import app.aroma.ui.theme.BoxPadding
+import app.aroma.ui.theme.Motion
 import app.aroma.ui.theme.PageMargin
 import app.aroma.ui.theme.SectionGap
 import app.aroma.ui.theme.Space
+import app.aroma.ui.theme.tabular
 
 data class MealieActions(
     val onBack: () -> Unit = {},
@@ -70,13 +106,42 @@ data class MealieActions(
 @Composable
 fun MealieScreen(state: MealieUiState, actions: MealieActions, modifier: Modifier = Modifier) {
     var disconnecting by rememberSaveable { mutableStateOf(false) }
-    val account = state.status.account
-    DetailPage(title = stringResource(R.string.mealie_title), onBack = actions.onBack, modifier = modifier) {
+    val status = state.status
+    val account = status.account
+    val pause = status.progress?.pause
+    val needsSignIn = pause == SyncPause.Authentication || pause == SyncPause.ScopeChanged ||
+        (status.progress == null && status.failure == SyncFailure.SignedOut)
+    var signingInAgain by rememberSaveable(account?.address, account?.user) { mutableStateOf(false) }
+    LaunchedEffect(needsSignIn) {
+        if (!needsSignIn) signingInAgain = false
+    }
+    val showingSignIn = needsSignIn && signingInAgain
+    val closeSignIn = {
+        signingInAgain = false
+        actions.onChangeServer()
+    }
+    BackHandler(enabled = showingSignIn, onBack = closeSignIn)
+    DetailPage(
+        title = stringResource(R.string.mealie_title),
+        onBack = if (showingSignIn) closeSignIn else actions.onBack,
+        modifier = modifier,
+    ) {
         Column(Modifier.padding(horizontal = PageMargin)) {
-            if (account == null) {
+            if (account == null || showingSignIn) {
                 ConnectForm(state, actions)
             } else {
-                Connected(account, state, actions) { disconnecting = true }
+                Connected(
+                    account = account,
+                    state = state,
+                    actions = actions,
+                    onSignInAgain = if (needsSignIn) {
+                        {
+                            actions.onAddressChange(account.address)
+                            signingInAgain = true
+                        }
+                    } else null,
+                    onDisconnect = { disconnecting = true },
+                )
             }
         }
     }
@@ -87,7 +152,7 @@ fun MealieScreen(state: MealieUiState, actions: MealieActions, modifier: Modifie
 
 @Composable
 private fun ColumnScope.ConnectForm(state: MealieUiState, actions: MealieActions) {
-    Note(stringResource(R.string.mealie_intro))
+    if (state.status.account == null) Note(stringResource(R.string.mealie_intro))
     val server = state.server
     if (server == null) {
         LabeledTextField(
@@ -172,7 +237,19 @@ private fun ColumnScope.ConnectForm(state: MealieUiState, actions: MealieActions
             modifier = Modifier.padding(top = Space.s8),
         )
     }
-    state.error?.let { ErrorNote(it, Modifier.padding(top = Space.s16)) }
+    state.error?.let { error ->
+        val modifier = Modifier.padding(top = Space.s16)
+        if (error.cause is SyncScopeChanged) {
+            ErrorNote(
+                title = stringResource(R.string.mealie_sync_scope_changed),
+                message = stringResource(R.string.mealie_sync_pause_scope_changed),
+                hint = stringResource(R.string.mealie_sync_scope_disconnect),
+                modifier = modifier,
+            )
+        } else {
+            ErrorNote(error, modifier)
+        }
+    }
     PrimaryButton(
         text = stringResource(R.string.mealie_connect),
         onClick = connect,
@@ -184,8 +261,32 @@ private fun ColumnScope.ConnectForm(state: MealieUiState, actions: MealieActions
 }
 
 @Composable
-private fun ColumnScope.Connected(account: SyncAccount, state: MealieUiState, actions: MealieActions, onDisconnect: () -> Unit) {
+private fun ColumnScope.Connected(
+    account: SyncAccount,
+    state: MealieUiState,
+    actions: MealieActions,
+    onSignInAgain: (() -> Unit)?,
+    onDisconnect: () -> Unit,
+) {
     val status = state.status
+    val progress = status.progress
+    val pause = progress?.pause
+    val waiting = pause?.resumesAutomatically == true || (progress != null && pause == null && !status.running)
+    val summary = when {
+        waiting -> R.string.mealie_sync_waiting
+        pause == SyncPause.ScopeChanged -> R.string.mealie_sync_scope_changed
+        pause != null || onSignInAgain != null -> R.string.mealie_sync_paused
+        status.running -> R.string.mealie_running
+        status.failure != null -> R.string.settings_mealie_failed
+        else -> null
+    }
+    val (actionLabel, action) = when {
+        onSignInAgain != null -> R.string.mealie_sync_sign_in_again to onSignInAgain
+        pause == SyncPause.Manual -> R.string.mealie_sync_continue to actions.onSyncNow
+        waiting || (pause == null && status.running) -> R.string.mealie_sync_pause to actions.onStop
+        pause != null -> R.string.mealie_sync_try_again to actions.onSyncNow
+        else -> R.string.mealie_sync_now to actions.onSyncNow
+    }
     TonalBox(contentPadding = PaddingValues()) {
         SettingsRow(
             title = account.address,
@@ -194,20 +295,29 @@ private fun ColumnScope.Connected(account: SyncAccount, state: MealieUiState, ac
     }
     Group(stringResource(R.string.mealie_sync_group)) {
         SettingsRow(
-            title = stringResource(R.string.mealie_last_sync),
-            value =
-                when {
-                    status.running -> stringResource(R.string.mealie_running)
-                    status.lastSynced != null -> dateTime(status.lastSynced)
-                    else -> stringResource(R.string.mealie_never)
-                },
-            description = status.failure?.let { stringResource(it.messageRes()) },
-            modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            title = stringResource(R.string.mealie_sync_last_success),
+            description = status.lastSynced?.let { dateTime(it) } ?: stringResource(R.string.mealie_never),
         )
+        if (summary != null) {
+            Separator()
+            val reason = pause?.messageRes(progress.stopReason) ?: status.failure?.messageRes().takeIf { progress == null }
+            SettingsRow(
+                title = stringResource(summary),
+                description = reason?.let { stringResource(it) },
+                modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            )
+            if (pause == SyncPause.ScopeChanged) {
+                SettingsRow(title = stringResource(R.string.mealie_sync_scope_disconnect))
+            }
+        }
+        if (progress != null) {
+            Separator()
+            ProgressRows(progress)
+        }
         Separator()
         SettingsRow(
-            title = stringResource(if (status.running) R.string.mealie_stop else R.string.mealie_sync_now),
-            onClick = if (status.running) actions.onStop else actions.onSyncNow,
+            title = stringResource(actionLabel),
+            onClick = action,
             chevron = false,
             titleColor = AromaTheme.colors.accent,
         )
@@ -233,10 +343,136 @@ private fun ColumnScope.Connected(account: SyncAccount, state: MealieUiState, ac
     }
 }
 
+@Composable
+private fun ProgressRows(progress: SyncProgress) {
+    SettingsRow(title = stringResource(R.string.mealie_sync_phase))
+    BoxWithConstraints(Modifier.padding(start = BoxPadding, end = BoxPadding, bottom = Space.s12)) {
+        val style = AromaTheme.type.bodySmall
+        val counterStyle = style.tabular()
+        val measurer = rememberTextMeasurer()
+        val width = constraints.maxWidth
+        Column {
+            AnimatedContent(
+                targetState = stringResource(progress.phase.labelRes()),
+                transitionSpec = {
+                    fadeIn(Motion.state(delayMillis = Motion.EDGE)) togetherWith fadeOut(Motion.edge()) using
+                        SizeTransform(clip = false) { _, _ -> Motion.state() }
+                },
+                label = "mealieSyncPhase",
+            ) { phase -> Text(phase, style = style) }
+
+            val counters = listOf(
+                R.plurals.mealie_sync_listed to progress.listed,
+                R.plurals.mealie_sync_processed to progress.processed,
+                R.plurals.mealie_sync_saved to progress.saved,
+                R.plurals.mealie_sync_deferred to progress.deferred,
+                R.plurals.mealie_sync_estimated to progress.estimated,
+            )
+            for ((resource, count) in counters) {
+                key(resource) {
+                    val positive = count?.takeIf { it > 0 }
+                    AnimatedVisibility(visible = positive != null, enter = RoomOpens, exit = RoomCloses) {
+                        var lastCount by remember { mutableIntStateOf(0) }
+                        SideEffect { if (positive != null) lastCount = positive }
+                        val visibleCount = positive ?: lastCount
+                        val label = pluralStringResource(resource, visibleCount, visibleCount)
+                        Box(Modifier.padding(top = Space.s4)) {
+                            CounterLabel(label, counterStyle, measurer, width)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CounterLabel(label: String, style: TextStyle, measurer: TextMeasurer, maxWidth: Int) {
+    val number = CounterNumber.find(label) ?: return Text(label, style = style)
+    val size = measurer.measure(number.value, style, softWrap = false).size
+    if (size.width > maxWidth) {
+        // shortcut: wrap a figure wider than the column as text, upgrade if split figures need motion.
+        Text(label, style = style)
+        return
+    }
+    val placeholder = with(LocalDensity.current) {
+        Placeholder(size.width.toSp(), size.height.toSp(), PlaceholderVerticalAlign.Center)
+    }
+    val text = buildAnnotatedString {
+        append(label.substring(0, number.range.first))
+        appendInlineContent("count", number.value)
+        append(label.substring(number.range.last + 1))
+    }
+    val count = InlineTextContent(placeholder) { value ->
+        Box(Modifier.clipToBounds().clearAndSetSemantics {}) {
+            RollingText(value, style = style)
+        }
+    }
+    Text(text, style = style, inlineContent = mapOf("count" to count))
+}
+
+private val CounterNumber = Regex("\\p{Nd}+")
+
+internal val SyncPause.resumesAutomatically: Boolean
+    get() = when (this) {
+        SyncPause.WaitingForNetwork, SyncPause.Network, SyncPause.Android, SyncPause.Retry -> true
+        else -> false
+    }
+
+private fun SyncPhase.labelRes(): Int = when (this) {
+    SyncPhase.Organizers -> R.string.mealie_sync_phase_organizers
+    SyncPhase.Catalog -> R.string.mealie_sync_phase_catalog
+    SyncPhase.Incoming -> R.string.mealie_sync_phase_incoming
+    SyncPhase.Missing -> R.string.mealie_sync_phase_missing
+    SyncPhase.Outgoing -> R.string.mealie_sync_phase_outgoing
+    SyncPhase.Ratings -> R.string.mealie_sync_phase_ratings
+    SyncPhase.History -> R.string.mealie_sync_phase_history
+    SyncPhase.Cookbooks -> R.string.mealie_sync_phase_cookbooks
+    SyncPhase.Plan -> R.string.mealie_sync_phase_plan
+    SyncPhase.Shopping -> R.string.mealie_sync_phase_shopping
+    SyncPhase.Photos -> R.string.mealie_sync_phase_photos
+}
+
+private fun SyncPause.messageRes(stopReason: SyncStopReason?): Int = when (this) {
+    SyncPause.Manual -> R.string.mealie_sync_pause_manual
+    SyncPause.WaitingForNetwork -> R.string.mealie_sync_waiting_network
+    SyncPause.Network -> if (stopReason == SyncStopReason.LostNetwork) {
+        R.string.mealie_sync_android_lost_network
+    } else {
+        R.string.mealie_sync_pause_network
+    }
+    SyncPause.Android -> when (stopReason) {
+        null, SyncStopReason.Unknown -> R.string.mealie_sync_pause_android_unknown
+        SyncStopReason.DeviceState -> R.string.mealie_sync_pause_android_device_state
+        SyncStopReason.AppCancelled -> R.string.mealie_sync_android_app_cancelled
+        SyncStopReason.Preempted -> R.string.mealie_sync_android_preempted
+        SyncStopReason.TimeLimit -> R.string.mealie_sync_android_time_limit
+        SyncStopReason.LowBattery -> R.string.mealie_sync_android_low_battery
+        SyncStopReason.NeedsCharging -> R.string.mealie_sync_android_needs_charging
+        SyncStopReason.LostNetwork -> R.string.mealie_sync_android_lost_network
+        SyncStopReason.NeedsIdle -> R.string.mealie_sync_android_needs_idle
+        SyncStopReason.LowStorage -> R.string.mealie_sync_android_low_storage
+        SyncStopReason.Quota -> R.string.mealie_sync_android_quota
+        SyncStopReason.BackgroundRestricted -> R.string.mealie_sync_android_background_restricted
+        SyncStopReason.AppStandby -> R.string.mealie_sync_android_app_standby
+        SyncStopReason.UserStopped -> R.string.mealie_sync_android_user_stopped
+        SyncStopReason.SystemProcessing -> R.string.mealie_sync_android_system_processing
+        SyncStopReason.LaunchTimeChanged -> R.string.mealie_sync_android_launch_time_changed
+        SyncStopReason.ForegroundServiceTimeout -> R.string.mealie_sync_android_foreground_timeout
+    }
+    SyncPause.Retry -> R.string.mealie_sync_pause_retry
+    SyncPause.Authentication -> R.string.mealie_sync_pause_authentication
+    SyncPause.ScopeChanged -> R.string.mealie_sync_pause_scope_changed
+    SyncPause.Forbidden -> R.string.mealie_sync_pause_forbidden
+    SyncPause.InvalidResponse -> R.string.mealie_sync_pause_invalid_response
+    SyncPause.Storage -> R.string.mealie_sync_pause_storage
+    SyncPause.AmbiguousCreate -> R.string.mealie_sync_pause_ambiguous_create
+}
+
 private fun SyncFailure.messageRes(): Int =
     when (this) {
         SyncFailure.Unreachable -> R.string.mealie_failed_unreachable
-        SyncFailure.SignedOut -> R.string.mealie_failed_signed_out
+        SyncFailure.SignedOut -> R.string.mealie_sync_pause_authentication
         SyncFailure.ServerError -> R.string.mealie_failed_server
     }
 

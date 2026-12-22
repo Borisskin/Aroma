@@ -18,7 +18,26 @@ object Migrations {
             }
         }
 
-    val All = arrayOf(From1To2)
+    val From2To3 =
+        object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `mealie_sync_pass` (`slot` INTEGER NOT NULL, `id` TEXT NOT NULL, " +
+                        "`connectionId` TEXT NOT NULL, `full` INTEGER NOT NULL, `localOnly` INTEGER NOT NULL, `phase` TEXT NOT NULL, " +
+                        "`portion` INTEGER NOT NULL, `page` INTEGER NOT NULL, `position` TEXT, `boundary` TEXT, `listed` INTEGER NOT NULL, " +
+                        "`processed` INTEGER NOT NULL, `saved` INTEGER NOT NULL, `estimated` INTEGER, `pause` TEXT, `retryAt` INTEGER, " +
+                        "`pendingFull` INTEGER NOT NULL, `pendingLocal` INTEGER NOT NULL, `completedAt` INTEGER, " +
+                        "`lastSuccessfulAt` INTEGER, `lastFullAt` INTEGER, `ratingsJson` TEXT, `createLocalId` TEXT, " +
+                        "`createName` TEXT, `createSince` INTEGER, `deferred` INTEGER NOT NULL, PRIMARY KEY(`slot`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `mealie_catalog` (`passId` TEXT NOT NULL, `id` TEXT NOT NULL, " +
+                        "`summary` TEXT NOT NULL, `missing` INTEGER NOT NULL, PRIMARY KEY(`passId`, `id`))",
+                )
+            }
+        }
+
+    val All = arrayOf(From1To2, From2To3)
 
     /** Must match the schema Room generates for version 2. */
     private val Version2 =

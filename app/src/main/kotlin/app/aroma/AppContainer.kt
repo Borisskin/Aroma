@@ -214,6 +214,7 @@ class AppContainer(
             BuildConfig.VERSION_NAME,
             clock,
             onReplaced = database.mealie()::forgetAll,
+            withReplacement = mealieSync::withReplacement,
         )
     val autoBackups = AutoBackups(appContext, dataStore, database, backups, backupLog)
     val documents: Documents = ContentDocuments(appContext.contentResolver)

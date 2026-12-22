@@ -3,6 +3,7 @@ package app.aroma.data.sync.mealie
 import app.aroma.data.AromaError
 import app.aroma.data.inTheClear
 import app.aroma.data.sync.FoundServer
+import app.aroma.data.sync.SyncScopeChanged
 import app.aroma.data.toAromaError
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,6 +15,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import retrofit2.HttpException
 import java.io.IOException
+import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -31,16 +33,24 @@ class MealieConnection(private val store: SessionStore, private val clients: Mea
     private var cachedApi: Pair<String, MealieApi>? = null
 
     /** Loads the stored session at startup. */
-    suspend fun restore() {
-        current.value = store.load()
-    }
+    suspend fun restore() =
+        changes.withLock {
+            val saved = store.load()
+            current.value =
+                if (saved != null && saved.connectionId == null) {
+                    saved.copy(connectionId = UUID.randomUUID().toString()).also { store.save(it) }
+                } else {
+                    saved
+                }
+        }
 
     /** For requests to the session's server only. */
     fun credentials(): Credentials? = current.value?.let { Credentials(baseUrl(it.serverUrl), it.token) }
 
     /** Throws [AromaError.Unauthorized] when signed out. */
-    fun api(): MealieApi {
-        val session = current.value ?: throw AromaError.Unauthorized()
+    fun api(): MealieApi = api(current.value ?: throw AromaError.Unauthorized())
+
+    private fun api(session: Session): MealieApi {
         cachedApi?.let { (address, api) -> if (address == session.serverUrl) return api }
         return clients.create(baseUrl(session.serverUrl)).also { cachedApi = session.serverUrl to it }
     }
@@ -75,36 +85,45 @@ class MealieConnection(private val store: SessionStore, private val clients: Mea
         val accessToken = signingIn(401, 400) { api.signIn(username.trim(), password).accessToken }
         val bearer = "Bearer $accessToken"
         val user = mealieCall { api.currentUser(bearer) }
-        val apiToken =
+        return start(server, accessToken, user) {
             try {
                 mealieCall { api.createApiToken(ApiTokenRequest("Aroma ($deviceName)"), bearer) }
             } catch (_: AromaError) {
                 // Servers that refuse API tokens still accept the session token until it expires.
                 null
             }
-        return start(server, apiToken?.token ?: accessToken, apiToken?.id, user)
+        }
     }
 
     /** The user's own token is never revoked on disconnect. */
     suspend fun signInWithToken(server: FoundServer, token: String): Session {
         val api = clients.create(baseUrl(server.address))
         val user = signingIn(401) { api.currentUser("Bearer ${token.trim()}") }
-        return start(server, token.trim(), null, user)
+        return start(server, token.trim(), user)
+    }
+
+    /** Checks that Mealie still returns the identity whose catalog the phone is reconciling. */
+    suspend fun verifyScope() {
+        val session = current.value ?: throw AromaError.Unauthorized()
+        val user = api(session).currentUser("Bearer ${session.token}")
+        confirmScope(session, user)
     }
 
     /** Re-reads user and server, picking up renames, upgrades and a newly set up AI. */
     suspend fun refresh() {
-        val api = api()
-        val user = mealieCall { api.currentUser() }
-        val version = mealieCall { api.about() }.version.removePrefix("v")
+        val before = current.value ?: throw AromaError.Unauthorized()
+        val api = api(before)
+        val user = api.currentUser("Bearer ${before.token}")
+        confirmScope(before, user)
+        val version = api.about().version.removePrefix("v")
         val ai =
             if (MealieVersion.isAtLeast(version, AI_MAJOR, AI_MINOR)) {
-                mealieCall { api.group() }.aiProviderSettings
+                api.group().aiProviderSettings
             } else {
                 null
             }
         changes.withLock {
-            val session = current.value?.takeIf { it.userId == user.id } ?: return
+            val session = matchingSession(before, user) ?: throw SyncScopeChanged()
             val changed =
                 session.copy(
                     username = user.username,
@@ -122,7 +141,7 @@ class MealieConnection(private val store: SessionStore, private val clients: Mea
     /** Drops the session at once so no request carries the token, then revokes it; false if that has to wait. */
     suspend fun end(): Boolean {
         changes.withLock {
-            val session = current.value ?: return true
+            val session = current.value ?: store.load() ?: return true
             store.clear(revoke = session.tokenId?.let { Revocation(session.serverUrl, it, session.token) })
             cachedApi = null
             current.value = null
@@ -153,23 +172,53 @@ class MealieConnection(private val store: SessionStore, private val clients: Mea
         return done
     }
 
-    private suspend fun start(server: FoundServer, token: String, tokenId: Int?, user: UserDto): Session =
+    private suspend fun start(
+        server: FoundServer,
+        token: String,
+        user: UserDto,
+        createToken: suspend () -> ApiTokenDto? = { null },
+    ): Session =
         changes.withLock {
+            val previous = current.value ?: store.load()
+            if (previous != null && (baseUrl(previous.serverUrl) != baseUrl(server.address) || !previous.matches(user))) {
+                throw SyncScopeChanged()
+            }
+            val apiToken = createToken()
             val session =
                 Session(
                     serverUrl = server.address,
-                    token = token,
-                    tokenId = tokenId,
+                    token = apiToken?.token ?: token,
+                    tokenId = apiToken?.id,
                     userId = user.id,
                     username = user.username,
                     fullName = user.fullName.orEmpty(),
                     serverVersion = server.version,
+                    connectionId = previous?.connectionId ?: UUID.randomUUID().toString(),
+                    groupId = user.groupId,
                 )
             store.save(session)
             cachedApi = null
             current.value = session
             session
         }
+
+    private suspend fun confirmScope(before: Session, user: UserDto) =
+        changes.withLock {
+            val session = matchingSession(before, user) ?: throw SyncScopeChanged()
+            if (session.groupId == null && user.groupId != null) {
+                val confirmed = session.copy(groupId = user.groupId)
+                store.save(confirmed)
+                current.value = confirmed
+            }
+        }
+
+    private fun matchingSession(before: Session, user: UserDto): Session? =
+        current.value?.takeIf {
+            it.connectionId == before.connectionId && it.serverUrl == before.serverUrl && it.token == before.token &&
+                it.userId == before.userId && it.matches(user)
+        }
+
+    private fun Session.matches(user: UserDto): Boolean = userId == user.id && (groupId == null || groupId == user.groupId)
 
     /** Maps the HTTP codes in [refusals] to [AromaError.InvalidCredentials]. */
     private suspend fun <T> signingIn(vararg refusals: Int, block: suspend () -> T): T =

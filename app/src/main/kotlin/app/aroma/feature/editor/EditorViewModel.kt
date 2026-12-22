@@ -74,8 +74,11 @@ class EditorViewModel(
                     .get<String>(
                         FORM,
                     )?.let { runCatching { FormJson.decodeFromString(EditorForm.serializer(), it) }.getOrNull() }
+            val stored = RecipeForms.formFrom(recipe, locale)
+            // Drafts saved before notes were editable omit the field.
+            val form = edited?.copy(notes = edited.notes ?: stored.notes) ?: stored
             mutableState.update {
-                it.copy(form = edited ?: RecipeForms.formFrom(recipe, locale), currentImage = recipe.photo, isLoading = false)
+                it.copy(form = form, currentImage = recipe.photo, isLoading = false)
             }
         }
 

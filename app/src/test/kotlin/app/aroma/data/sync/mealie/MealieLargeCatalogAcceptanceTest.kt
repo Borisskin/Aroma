@@ -1,0 +1,115 @@
+package app.aroma.data.sync.mealie
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
+import androidx.work.testing.SynchronousExecutor
+import androidx.work.testing.WorkManagerTestInitHelper
+import app.aroma.core.model.RecipeQuery
+import app.aroma.data.sync.ServerSync
+import app.aroma.data.sync.SyncPause
+import app.aroma.data.sync.SyncPhase
+import app.aroma.data.sync.SyncProgress
+import app.aroma.testing.FakeMealie
+import app.aroma.testing.SteppingClock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class MealieLargeCatalogAcceptanceTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    @Test
+    fun `a fresh large catalog resumes after the last saved card`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        WorkManagerTestInitHelper.initializeTestWorkManager(context, Configuration.Builder().setExecutor(SynchronousExecutor()).build())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            FakeMealie(FakeMealie.Version.Latest).use { mealie ->
+                val (first, second, third) = mealie.addRecipes(CATALOG_SIZE).map { it.first }.sorted().take(3)
+                val firstPath = "$RECIPES/$first"
+                val secondPath = "$RECIPES/$second"
+                val thirdPath = "$RECIPES/$third"
+                listOf(first, second).forEach { mealie.change(it, "description" to "Full card $it") }
+                mealie.fail(secondPath, 503, method = "GET")
+
+                SyncPhone("phone", folder.root, scope, SteppingClock()).use { phone ->
+                    val sync: ServerSync = phone.sync
+                    val dao = phone.data.database.mealie()
+                    val recipes = phone.data.recipes
+                    assertTrue(dao.recipeLinks().isEmpty())
+                    assertTrue(recipes.read(RecipeQuery()).isEmpty())
+
+                    val recipesPath = Regex("""/api/recipes(?:/[^/]+)?""")
+                    fun recipeReads() = mealie.requests.filter { it.method == "GET" && recipesPath.matches(it.path) }.map { it.path }
+
+                    suspend fun checkpoint(vararg confirmed: String): MealieSyncPass {
+                        val pass = checkNotNull(dao.syncPass())
+                        val count = confirmed.size
+                        assertTrue(pass.full)
+                        assertNull(pass.completedAt)
+                        assertEquals(SyncPhase.Incoming.name, pass.phase)
+                        assertEquals(SyncPause.Retry.name, pass.pause)
+                        assertEquals(confirmed.last(), pass.position)
+                        assertEquals(CATALOG_SIZE, pass.listed)
+                        assertEquals(CATALOG_SIZE, dao.catalogCount(pass.id))
+                        assertEquals(count, pass.processed)
+                        assertEquals(count, pass.saved)
+                        assertEquals(
+                            SyncProgress(SyncPhase.Incoming, CATALOG_SIZE, count, count, pass.estimated, SyncPause.Retry),
+                            sync.status.first().progress,
+                        )
+                        val links = dao.recipeLinks()
+                        assertEquals(count, links.size)
+                        assertEquals(confirmed.toSet(), links.map { it.mealieId }.toSet())
+                        assertEquals(count, links.map { it.localId }.toSet().size)
+                        assertEquals(count, recipes.read(RecipeQuery()).size)
+                        for (link in links) {
+                            assertTrue(link.complete)
+                            val recipe = checkNotNull(recipes.get(link.localId))
+                            assertEquals("Full card ${link.mealieId}", recipe.description)
+                            assertNull(recipe.photo)
+                        }
+                        return pass
+                    }
+
+                    sync.connect(sync.find(mealie.url), mealie.email, mealie.password)
+                    assertEquals(MealieSync.Outcome.TryAgain, phone.sync.run(full = true))
+                    val interrupted = checkpoint(first)
+                    val firstLink = dao.recipeLinkOf(first)
+                    val firstReads = recipeReads()
+                    assertEquals(List(210) { RECIPES } + listOf(firstPath, secondPath), firstReads)
+
+                    mealie.fail(thirdPath, 503, method = "GET")
+                    mealie.recover(secondPath)
+                    assertEquals(MealieSync.Outcome.TryAgain, phone.sync.run(full = true))
+                    assertEquals(interrupted.id, checkpoint(first, second).id)
+                    assertEquals(firstLink, dao.recipeLinkOf(first))
+                    assertEquals(firstReads + listOf(secondPath, thirdPath), recipeReads())
+                    assertTrue(mealie.requests.none { it.path.startsWith("/api/media/recipes/") })
+                    assertTrue(mealie.problems.joinToString(), mealie.problems.isEmpty())
+                }
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private companion object {
+        const val CATALOG_SIZE = 20_807
+        const val RECIPES = "/api/recipes"
+    }
+}

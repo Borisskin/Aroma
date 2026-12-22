@@ -75,6 +75,12 @@ class Backups(
     /** Runs inside a replacing restore's transaction so sync state is cleared with the data. */
     private val onReplaced: suspend () -> Unit = {},
     private val limits: BackupLimits = BackupLimits(),
+    /** Owns the outer transaction and reports its commit before scheduling any work. */
+    private val withReplacement: suspend (onCommitted: () -> Unit, replace: suspend () -> Unit) -> Unit =
+        { onCommitted, replace ->
+            database.withTransaction { replace() }
+            onCommitted()
+        },
 ) {
     private val dao = database.backup()
     private val writer = BackupWriter(database, recipes, photos, ::settingsOf, appVersion)
@@ -106,11 +112,12 @@ class Backups(
 
     /**
      * Returns the backup's language after a replace, for the caller to apply on the main thread.
-     * Cancellable until the transaction starts; on failure, photos saved so far are deleted.
+     * Cancellable until the transaction starts. On failure, keeps photos linked by a committed replacement.
      */
     suspend fun restore(open: () -> InputStream, mode: RestoreMode): AppLanguage? =
         withContext(Dispatchers.IO) {
             val saved = mutableMapOf<String, Photo>()
+            var committedReplacement: Pair<ReadBackup, Set<String>>? = null
             val (backup, shown) =
                 try {
                     val backup =
@@ -121,30 +128,45 @@ class Backups(
                                 ensureActive()
                             }
                         }
-                    val shown =
-                        withContext(NonCancellable) {
-                            database.withTransaction {
-                                when (mode) {
-                                    RestoreMode.Replace -> replace(backup, saved)
-                                    RestoreMode.Merge -> merge(backup, saved)
+                    val shown = withContext(NonCancellable) {
+                        when (mode) {
+                            RestoreMode.Replace -> {
+                                var restored = emptySet<String>()
+                                withReplacement({ committedReplacement = backup to restored }) {
+                                    restored = replace(backup, saved)
                                 }
+                                restored
                             }
+                            RestoreMode.Merge -> database.withTransaction { merge(backup, saved) }
                         }
+                    }
                     backup to shown
                 } catch (error: Throwable) {
-                    withContext(NonCancellable) { saved.values.forEach { photos.delete(it) } }
+                    withContext(NonCancellable) {
+                        val committed = committedReplacement
+                        if (committed == null) {
+                            saved.values.forEach { photos.delete(it) }
+                        } else {
+                            finishReplacement(committed.first, committed.second, saved)
+                        }
+                    }
                     throw error
                 }
             withContext(NonCancellable) {
-                saved.values.filter { it.id !in shown }.forEach { photos.delete(it) }
                 if (mode == RestoreMode.Replace) {
-                    photos.keepOnly(recipes.photoIds())
-                    restoreSettings(backup.index.settings)
+                    finishReplacement(backup, shown, saved)
                 } else {
+                    saved.values.filter { it.id !in shown }.forEach { photos.delete(it) }
                     null
                 }
             }
         }
+
+    private suspend fun finishReplacement(backup: ReadBackup, shown: Set<String>, saved: Map<String, Photo>): AppLanguage? {
+        saved.values.filter { it.id !in shown }.forEach { photos.delete(it) }
+        photos.keepOnly(recipes.photoIds())
+        return restoreSettings(backup.index.settings)
+    }
 
     /** Returns the ids of restored photos that recipes now show. */
     private suspend fun replace(backup: ReadBackup, saved: Map<String, Photo>): Set<String> {

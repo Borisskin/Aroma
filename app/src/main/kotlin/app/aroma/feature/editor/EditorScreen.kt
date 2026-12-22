@@ -177,6 +177,7 @@ fun EditorScreen(state: EditorUiState, actions: EditorActions, modifier: Modifie
                 MealSection(state, actions.onChange)
                 IngredientsSection(state.form, actions.onChange)
                 StepsSection(state.form, actions.onChange)
+                NotesSection(state.form, actions.onChange)
                 OrganizerSections(state, actions.onChange)
             }
         }
@@ -257,6 +258,7 @@ private fun EditorPanes(
                             Basics(state.form, actions.onChange)
                             MealSection(state, actions.onChange)
                             StepsSection(state.form, actions.onChange)
+                            NotesSection(state.form, actions.onChange)
                             OrganizerSections(state, actions.onChange)
                         }
                     }
@@ -395,6 +397,36 @@ private fun StepsSection(form: EditorForm, change: ((EditorForm) -> EditorForm) 
             removeLabel = R.string.editor_remove_step,
             numbered = true,
         )
+    }
+}
+
+@Composable
+private fun NotesSection(form: EditorForm, change: ((EditorForm) -> EditorForm) -> Unit) {
+    val notes = form.notes.orEmpty()
+    if (notes.isEmpty()) return
+    Column {
+        SectionTitle(stringResource(R.string.recipe_notes), Modifier.padding(top = SectionGap))
+        Column(Modifier.padding(horizontal = PageMargin), verticalArrangement = Arrangement.spacedBy(Space.s12)) {
+            notes.forEachIndexed { index, note ->
+                fun updateNote(update: (EditorNote) -> EditorNote) {
+                    change { current ->
+                        current.copy(notes = current.notes?.mapIndexed { i, entry -> if (i == index) update(entry) else entry })
+                    }
+                }
+
+                LabeledTextField(
+                    value = note.title,
+                    onValueChange = { text -> updateNote { it.copy(title = text) } },
+                    label = stringResource(R.string.recipe_note_title),
+                )
+                LabeledTextField(
+                    value = note.text,
+                    onValueChange = { text -> updateNote { it.copy(text = text) } },
+                    label = stringResource(R.string.recipe_note_text),
+                    singleLine = false,
+                )
+            }
+        }
     }
 }
 

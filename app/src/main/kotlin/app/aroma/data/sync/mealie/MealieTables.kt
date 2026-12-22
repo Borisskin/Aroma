@@ -9,6 +9,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
 
 /*
  * Sync bookkeeping: links between local and Mealie ids, the last agreed state and pending changes.
@@ -121,8 +122,106 @@ data class MealieClaim(
     val known: Boolean get() = source != null || name != null
 }
 
+@Entity(tableName = "mealie_sync_pass")
+data class MealieSyncPass(
+    @PrimaryKey val slot: Int = 0,
+    val id: String,
+    val connectionId: String,
+    val full: Boolean,
+    val localOnly: Boolean = false,
+    val phase: String = "Organizers",
+    val portion: Int = 0,
+    val page: Int = 1,
+    val position: String? = null,
+    val boundary: String? = null,
+    val listed: Int = 0,
+    val processed: Int = 0,
+    val saved: Int = 0,
+    val estimated: Int? = null,
+    val pause: String? = null,
+    val retryAt: Long? = null,
+    val pendingFull: Boolean = false,
+    val pendingLocal: Boolean = false,
+    val completedAt: Long? = null,
+    val lastSuccessfulAt: Long? = null,
+    val lastFullAt: Long? = null,
+    val ratingsJson: String? = null,
+    val createLocalId: String? = null,
+    val createName: String? = null,
+    val createSince: Long? = null,
+    val deferred: Int = 0,
+)
+
+@Entity(tableName = "mealie_catalog", primaryKeys = ["passId", "id"])
+data class MealieCatalogEntry(
+    val passId: String,
+    val id: String,
+    val summary: String,
+    val missing: Boolean = false,
+)
+
+data class MissingCatalogLink(val localId: String?, val mealieId: String)
+
 @Dao
 abstract class MealieDao {
+    @Query("SELECT * FROM mealie_sync_pass WHERE slot = 0")
+    abstract suspend fun syncPass(): MealieSyncPass?
+
+    @Query("SELECT * FROM mealie_sync_pass WHERE slot = 0")
+    abstract fun observeSyncPass(): Flow<MealieSyncPass?>
+
+    @Upsert
+    abstract suspend fun saveSyncPass(pass: MealieSyncPass)
+
+    @Query("DELETE FROM mealie_sync_pass")
+    abstract suspend fun clearSyncPass()
+
+    @Upsert
+    abstract suspend fun upsertCatalog(entries: List<MealieCatalogEntry>)
+
+    @Query("SELECT * FROM mealie_catalog WHERE passId = :passId AND (:after IS NULL OR id > :after) ORDER BY id LIMIT :limit")
+    abstract suspend fun catalogAfter(passId: String, after: String?, limit: Int): List<MealieCatalogEntry>
+
+    @Query("SELECT * FROM mealie_catalog WHERE passId = :passId ORDER BY id")
+    abstract suspend fun catalogEntries(passId: String): List<MealieCatalogEntry>
+
+    @Query("SELECT COUNT(*) FROM mealie_catalog WHERE passId = :passId")
+    abstract suspend fun catalogCount(passId: String): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM mealie_catalog WHERE passId = :passId AND id = :id)")
+    abstract suspend fun catalogContains(passId: String, id: String): Boolean
+
+    @Query("DELETE FROM mealie_catalog")
+    abstract suspend fun clearCatalog()
+
+    @Query(
+        "SELECT link.localId, link.mealieId FROM mealie_recipe AS link " +
+            "LEFT JOIN mealie_catalog AS entry ON entry.passId = :passId AND entry.id = link.mealieId " +
+            "WHERE (:after IS NULL OR link.mealieId > :after) AND (entry.id IS NULL OR entry.missing = 1) " +
+            "AND (:full OR link.complete = 0) " +
+            "UNION ALL SELECT NULL AS localId, entry.id AS mealieId FROM mealie_catalog AS entry " +
+            "WHERE entry.passId = :passId AND (:after IS NULL OR entry.id > :after) AND entry.missing = 1 " +
+            "AND NOT EXISTS (SELECT 1 FROM mealie_recipe AS link WHERE link.mealieId = entry.id) " +
+            "ORDER BY mealieId LIMIT :limit",
+    )
+    abstract suspend fun missingCatalogLinks(passId: String, after: String?, limit: Int, full: Boolean): List<MissingCatalogLink>
+
+    @Query(
+        "SELECT recipe.id AS id FROM recipe LEFT JOIN mealie_recipe AS link ON link.localId = recipe.id " +
+            "WHERE (:after IS NULL OR recipe.id > :after) " +
+            "AND (link.localId IS NULL OR recipe.updatedAt != link.localVersion OR recipe.photoId IS NOT link.photoId) " +
+            "UNION ALL SELECT link.localId AS id FROM mealie_recipe AS link " +
+            "WHERE (:after IS NULL OR link.localId > :after) AND NOT EXISTS (SELECT 1 FROM recipe WHERE recipe.id = link.localId) " +
+            "ORDER BY id LIMIT :limit",
+    )
+    abstract suspend fun outgoingRecipesAfter(after: String?, limit: Int): List<String>
+
+    @Query(
+        "SELECT localId, mealieId, serverVersion, localVersion, complete, photoVersion, photoId, rating, favorite FROM mealie_recipe " +
+            "WHERE (:after IS NULL OR localId > :after) ORDER BY localId LIMIT :limit",
+    )
+    abstract suspend fun recipeLinksAfter(after: String?, limit: Int): List<RecipeLinkState>
+
     @Upsert
     abstract suspend fun upsertRecipeLinks(links: List<MealieRecipeLink>)
 
@@ -172,6 +271,12 @@ abstract class MealieDao {
     @Query("UPDATE mealie_recipe SET rating = :rating, favorite = :favorite WHERE localId = :localId")
     abstract suspend fun setAgreedRating(localId: String, rating: Double?, favorite: Boolean)
 
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM cooked WHERE recipeId = :recipeId AND NOT EXISTS (" +
+            "SELECT 1 FROM mealie_link WHERE kind = 'Cooked' AND localId = cooked.id AND localVersion = cooked.cookedAt))",
+    )
+    abstract suspend fun hasUnsentCooking(recipeId: String): Boolean
+
     @Query("SELECT id FROM recipe WHERE id NOT IN (SELECT localId FROM mealie_recipe) ORDER BY createdAt")
     abstract suspend fun unlinkedRecipes(): List<String>
 
@@ -199,6 +304,8 @@ abstract class MealieDao {
     /** Clears all sync state, e.g. after a restore, so replaced data isn't sent as deletions and the next sync re-matches. */
     @Transaction
     open suspend fun forgetAll() {
+        clearSyncPass()
+        clearCatalog()
         clearRecipeLinks()
         clearLinks()
         clearItemLinks()

@@ -1,5 +1,6 @@
 package app.aroma.feature.recipe
 
+import android.content.ClipData
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -42,6 +43,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +54,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -151,6 +155,7 @@ import app.aroma.ui.theme.Space
 import app.aroma.ui.theme.SubtitleGap
 import app.aroma.ui.theme.TouchTarget
 import app.aroma.ui.theme.tabular
+import kotlinx.coroutines.launch
 import java.net.URI
 import java.util.Locale
 
@@ -1093,17 +1098,55 @@ private fun StepItem(
 /** Fits two digits. */
 private val StepNumberWidth = 40.dp
 
+private const val COLLAPSED_NOTE_LINES = 4
+
 @Composable
 private fun Notes(notes: List<RecipeNote>, modifier: Modifier = Modifier) {
+    val sectionTitle = stringResource(R.string.recipe_notes)
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     Column(modifier) {
-        SectionTitle(stringResource(R.string.recipe_notes), Modifier.padding(top = SectionGap))
+        SectionTitle(sectionTitle, Modifier.padding(top = SectionGap))
         notes.forEachIndexed { index, note ->
             Column(Modifier.padding(start = PageMargin, end = PageMargin, top = if (index == 0) 0.dp else Space.s24)) {
                 if (note.title.isNotBlank()) {
-                    // Same gap as a step title.
-                    Text(note.title, style = AromaTheme.type.label, modifier = Modifier.padding(bottom = EyebrowGap))
+                    Text(
+                        note.title,
+                        style = AromaTheme.type.label,
+                        modifier = Modifier.padding(bottom = EyebrowGap).semantics { heading() },
+                    )
                 }
-                Text(text = rememberRichText(note.text), style = AromaTheme.type.body)
+                if (note.text.isNotBlank()) {
+                    var expanded by rememberSaveable(note) { mutableStateOf(false) }
+                    var canExpand by remember(note) { mutableStateOf(false) }
+                    Text(
+                        text = rememberRichText(note.text),
+                        style = AromaTheme.type.body,
+                        maxLines = if (expanded) Int.MAX_VALUE else COLLAPSED_NOTE_LINES,
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = {
+                            // Text measures the full note with Clip before drawing a shortened preview.
+                            if (!expanded && it.layoutInput.overflow == TextOverflow.Clip) canExpand = it.hasVisualOverflow
+                        },
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s16)) {
+                        if (expanded || canExpand) {
+                            TextAction(
+                                text = stringResource(if (expanded) R.string.recipe_note_collapse else R.string.recipe_note_expand),
+                                onClick = { expanded = !expanded },
+                            )
+                        }
+                        TextAction(
+                            text = stringResource(R.string.recipe_note_copy),
+                            onClick = {
+                                scope.launch {
+                                    val label = note.title.ifBlank { sectionTitle }
+                                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, note.text)))
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
     }
