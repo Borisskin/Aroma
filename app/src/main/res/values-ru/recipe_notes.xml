@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recipe_note_expand">Показать заметку целиком</string>
+    <string name="recipe_note_collapse">Свернуть заметку</string>
+    <string name="recipe_note_copy">Скопировать заметку</string>
+    <string name="recipe_note_title">Заголовок заметки</string>
+    <string name="recipe_note_text">Текст заметки</string>
+</resources>

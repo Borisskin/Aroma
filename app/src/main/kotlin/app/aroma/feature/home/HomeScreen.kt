@@ -468,8 +468,14 @@ internal fun fittedTitleStyle(measurer: TextMeasurer, title: String, sizes: List
 }
 
 /** "Dienstag, 24. November" in German, "Tuesday, November 24" in English. */
-private fun longDate(date: LocalDate, locale: Locale): String =
-    date.format(DateTimeFormatter.ofPattern(if (locale.language == "de") "EEEE, d. MMMM" else "EEEE, MMMM d", locale))
+private fun longDate(date: LocalDate, locale: Locale): String {
+    val pattern = when (locale.language) {
+        "de" -> "EEEE, d. MMMM"
+        "ru" -> "EEEE, d MMMM"
+        else -> "EEEE, MMMM d"
+    }
+    return date.format(DateTimeFormatter.ofPattern(pattern, locale))
+}
 
 /** Today's box and the week, in one column or side by side as the page will set them. */
 @Composable

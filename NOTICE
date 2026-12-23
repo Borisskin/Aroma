@@ -8,7 +8,13 @@ It includes fonts by others, under their own licences:
 - app/src/main/res/font/instrument_sans_*.ttf: Instrument Sans (https://github.com/Instrument/instrument-sans), SIL
   Open Font License 1.1; the licence ships as app/src/main/assets/licenses/OFL-InstrumentSans.txt.
 
-Both are static cuts of the variable fonts, made with scripts/fonts/build_fonts.py: Latin only, with a few
-glyphs added (vulgar fractions, narrow and zero-width spaces), as the licence allows.
+scripts/fonts/build_fonts.py creates static Latin cuts with vulgar fractions and narrow and zero-width spaces.
+scripts/fonts/add_cyrillic.py adds Cyrillic glyphs to these cuts. The resulting families are named Aroma Serif
+and Aroma Sans. Their Cyrillic sources are also licensed under the SIL Open Font License 1.1:
+
+- Aroma Serif: Source Serif 4 (https://github.com/adobe-fonts/source-serif),
+  app/src/main/assets/licenses/OFL-SourceSerif4.txt.
+- Aroma Sans: Golos Text (https://github.com/googlefonts/golos-text),
+  app/src/main/assets/licenses/OFL-GolosText.txt.
 
 The libraries Aroma is built with are listed, with their licences, in the app under Settings > Open source licenses.

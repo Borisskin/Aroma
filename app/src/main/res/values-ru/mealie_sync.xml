@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mealie_sync_last_success">Последняя успешная синхронизация</string>
+    <string name="mealie_sync_phase">Текущий этап</string>
+    <string name="mealie_sync_paused">Приостановлено</string>
+    <string name="mealie_sync_waiting">Ожидание автоматического продолжения</string>
+    <string name="mealie_sync_pause">Пауза</string>
+    <string name="mealie_sync_continue">Продолжить</string>
+    <string name="mealie_sync_sign_in_again">Войти заново</string>
+    <string name="mealie_sync_try_again">Повторить</string>
+    <string name="mealie_sync_phase_organizers">Синхронизация категорий, меток и инвентаря</string>
+    <string name="mealie_sync_phase_catalog">Чтение каталога рецептов</string>
+    <string name="mealie_sync_phase_incoming">Загрузка рецептов</string>
+    <string name="mealie_sync_phase_missing">Проверка отсутствующих рецептов</string>
+    <string name="mealie_sync_phase_outgoing">Отправка изменений с устройства</string>
+    <string name="mealie_sync_phase_ratings">Синхронизация оценок</string>
+    <string name="mealie_sync_phase_history">Синхронизация истории приготовления</string>
+    <string name="mealie_sync_phase_cookbooks">Синхронизация книг рецептов</string>
+    <string name="mealie_sync_phase_plan">Синхронизация меню</string>
+    <string name="mealie_sync_phase_shopping">Синхронизация списков покупок</string>
+    <string name="mealie_sync_phase_photos">Загрузка фотографий</string>
+    <string name="mealie_sync_pause_manual">Приостановлено вручную</string>
+    <string name="mealie_sync_pause_network">Нет подключения к сети.</string>
+    <string name="mealie_sync_pause_android">Android приостановил фоновую работу.</string>
+    <string name="mealie_sync_pause_android_unknown">Android приостановил фоновую работу без указания причины.</string>
+    <string name="mealie_sync_pause_android_device_state">Android приостановил фоновую работу из-за текущего состояния устройства.</string>
+    <string name="mealie_sync_pause_retry">Временная ошибка. Следующая попытка отложена.</string>
+    <string name="mealie_sync_pause_authentication">Mealie отклонил запрос на вход. Войдите заново, чтобы продолжить.</string>
+    <string name="mealie_sync_pause_forbidden">Mealie отказал в доступе. Проверьте свои права и повторите попытку.</string>
+    <string name="mealie_sync_pause_invalid_response">Mealie прислал некорректный ответ. Проверьте сервер и повторите попытку.</string>
+    <string name="mealie_sync_pause_storage">Не удалось сохранить фото на устройстве. Освободите место и повторите попытку.</string>
+    <string name="mealie_sync_pause_ambiguous_create">Не удалось выяснить, создан ли рецепт. Проверьте его в Mealie и повторите попытку.</string>
+    <plurals name="mealie_sync_listed">
+        <item quantity="one">Найден %1$d рецепт</item>
+        <item quantity="few">Найдено %1$d рецепта</item>
+        <item quantity="many">Найдено %1$d рецептов</item>
+        <item quantity="other">Найдено %1$d рецептов</item>
+    </plurals>
+    <plurals name="mealie_sync_processed">
+        <item quantity="one">Проверен %1$d рецепт</item>
+        <item quantity="few">Проверено %1$d рецепта</item>
+        <item quantity="many">Проверено %1$d рецептов</item>
+        <item quantity="other">Проверено %1$d рецептов</item>
+    </plurals>
+    <plurals name="mealie_sync_added">
+        <item quantity="one">Добавлен %1$d рецепт</item>
+        <item quantity="few">Добавлено %1$d рецепта</item>
+        <item quantity="many">Добавлено %1$d рецептов</item>
+        <item quantity="other">Добавлено %1$d рецептов</item>
+    </plurals>
+    <plurals name="mealie_sync_updated">
+        <item quantity="one">Обновлён %1$d рецепт</item>
+        <item quantity="few">Обновлено %1$d рецепта</item>
+        <item quantity="many">Обновлено %1$d рецептов</item>
+        <item quantity="other">Обновлено %1$d рецептов</item>
+    </plurals>
+    <plurals name="mealie_sync_unchanged">
+        <item quantity="one">%1$d рецепт без изменений</item>
+        <item quantity="few">%1$d рецепта без изменений</item>
+        <item quantity="many">%1$d рецептов без изменений</item>
+        <item quantity="other">%1$d рецептов без изменений</item>
+    </plurals>
+    <plurals name="mealie_sync_saved">
+        <item quantity="one">Сохранён %1$d рецепт</item>
+        <item quantity="few">Сохранено %1$d рецепта</item>
+        <item quantity="many">Сохранено %1$d рецептов</item>
+        <item quantity="other">Сохранено %1$d рецептов</item>
+    </plurals>
+    <plurals name="mealie_sync_deferred">
+        <item quantity="one">При импорте отложен %1$d рецепт</item>
+        <item quantity="few">При импорте отложено %1$d рецепта</item>
+        <item quantity="many">При импорте отложено %1$d рецептов</item>
+        <item quantity="other">При импорте отложено %1$d рецептов</item>
+    </plurals>
+    <plurals name="mealie_sync_estimated">
+        <item quantity="one">Всего примерно %1$d рецепт</item>
+        <item quantity="few">Всего примерно %1$d рецепта</item>
+        <item quantity="many">Всего примерно %1$d рецептов</item>
+        <item quantity="other">Всего примерно %1$d рецептов</item>
+    </plurals>
+    <string name="mealie_sync_waiting_network">Синхронизация начнётся, когда появится сеть.</string>
+    <string name="mealie_sync_scope_changed">Учётная запись или группа Mealie изменилась</string>
+    <string name="mealie_sync_pause_scope_changed">Чтобы продолжить, войдите в прежнюю учётную запись и группу Mealie.</string>
+    <string name="mealie_sync_scope_disconnect">Чтобы сменить учётную запись или группу, сначала отключитесь.</string>
+    <string name="mealie_sync_android_app_cancelled">Aroma отменила фоновую задачу.</string>
+    <string name="mealie_sync_android_preempted">Android остановил фоновую работу ради более важной задачи.</string>
+    <string name="mealie_sync_android_time_limit">Android остановил фоновую работу по истечении отведённого времени.</string>
+    <string name="mealie_sync_android_low_battery">Android остановил фоновую работу из-за низкого заряда батареи.</string>
+    <string name="mealie_sync_android_needs_charging">Android остановил фоновую работу, так как устройство больше не заряжается.</string>
+    <string name="mealie_sync_android_lost_network">Android остановил фоновую работу из-за потери связи с сетью.</string>
+    <string name="mealie_sync_android_needs_idle">Android остановил фоновую работу после выхода устройства из режима ожидания.</string>
+    <string name="mealie_sync_android_low_storage">Android остановил фоновую работу из-за нехватки места.</string>
+    <string name="mealie_sync_android_quota">Aroma исчерпала отведённое Android время для фоновой работы.</string>
+    <string name="mealie_sync_android_background_restricted">Android ограничил фоновую работу Aroma.</string>
+    <string name="mealie_sync_android_app_standby">Android перевёл Aroma в режим ожидания и остановил фоновую работу.</string>
+    <string name="mealie_sync_android_user_stopped">Фоновая работа остановлена по действию пользователя.</string>
+    <string name="mealie_sync_android_system_processing">Android приостановил синхронизацию для завершения других задач.</string>
+    <string name="mealie_sync_android_launch_time_changed">Android пересмотрел прогноз времени следующего запуска Aroma.</string>
+    <string name="mealie_sync_android_foreground_timeout">Android остановил синхронизацию по истечении отведённого времени.</string>
+    <string name="mealie_move">Изменить адрес сервера</string>
+    <string name="mealie_move_note">Чтобы сохранить ход синхронизации, войдите по новому адресу в ту же учётную запись и группу Mealie.</string>
+</resources>

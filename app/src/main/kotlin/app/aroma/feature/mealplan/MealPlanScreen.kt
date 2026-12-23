@@ -673,6 +673,8 @@ internal fun formatRange(start: LocalDate, end: LocalDate, locale: Locale): Stri
     fun format(date: LocalDate, pattern: String) = date.format(DateTimeFormatter.ofPattern(pattern, locale))
     val german = locale.language == "de"
     return when {
+        locale.language == "ru" && start.month == end.month -> "${format(start, "d")}–${format(end, "d MMMM")}"
+        locale.language == "ru" -> "${format(start, "d MMM")}–${format(end, "d MMM")}"
         start.month == end.month && german -> "${format(start, "d.")}–${format(end, "d. MMMM")}"
         start.month == end.month -> "${format(start, "MMMM d")}–${format(end, "d")}"
         german -> "${format(start, "d. MMM")}–${format(end, "d. MMM")}"

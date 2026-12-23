@@ -532,6 +532,7 @@ private fun AppLanguage.labelRes() =
         AppLanguage.System -> R.string.settings_language_system
         AppLanguage.German -> R.string.settings_language_german
         AppLanguage.English -> R.string.settings_language_english
+        AppLanguage.Russian -> R.string.settings_language_russian
     }
 
 /** Larger than Home's monogram. */

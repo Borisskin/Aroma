@@ -168,5 +168,6 @@ private fun textLocale(locale: Locale): LocaleList =
         locale.country.isNotEmpty() -> LocaleList(locale.toLanguageTag())
         locale.language == "de" -> LocaleList("de-DE")
         locale.language == "en" -> LocaleList("en-US")
+        locale.language == "ru" -> LocaleList("ru-RU")
         else -> LocaleList(locale.toLanguageTag())
     }

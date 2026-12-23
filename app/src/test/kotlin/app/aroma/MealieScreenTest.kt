@@ -75,6 +75,15 @@ class MealieScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "ru-rRU-w360dp-h800dp-port")
+    fun russianProgressShowsRecipeCountsAndResumeAction() {
+        show(SyncPause.Manual, MealieActions())
+        for (label in listOf("Приостановлено вручную", "Найдено 8 рецептов", "Проверено 3 рецепта", "Добавлен 1 рецепт", "Продолжить")) {
+            compose.onNodeWithWords(label).performScrollTo().assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun androidPauseWithoutKnownReasonSaysSo() {
         show(null, MealieActions(), stoppedWork(WorkInfo.STOP_REASON_UNKNOWN))
 

@@ -32,7 +32,7 @@ private const val MAX_NAME_LENGTH = 40
 
 private val Spaces = Regex("""\s+""")
 
-enum class AppLanguage(val tag: String?) { System(null), German("de"), English("en") }
+enum class AppLanguage(val tag: String?) { System(null), German("de"), English("en"), Russian("ru") }
 
 /** Ingredients listed under each step in cook mode and on the recipe page. */
 enum class IngredientsInSteps { None, Used, All }

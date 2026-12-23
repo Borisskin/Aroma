@@ -29,6 +29,8 @@ private val licenses =
     listOf(
         License("Newsreader", "SIL Open Font License 1.1", "licenses/OFL-Newsreader.txt"),
         License("Instrument Sans", "SIL Open Font License 1.1", "licenses/OFL-InstrumentSans.txt"),
+        License("Source Serif 4", "SIL Open Font License 1.1", "licenses/OFL-SourceSerif4.txt"),
+        License("Golos Text", "SIL Open Font License 1.1", "licenses/OFL-GolosText.txt"),
         License("Android Jetpack (AndroidX, Compose, Room, WorkManager)", "Apache License 2.0"),
         License("Kotlin, kotlinx.coroutines, kotlinx.serialization", "Apache License 2.0"),
         License("OkHttp, Retrofit", "Apache License 2.0"),
