@@ -28,6 +28,7 @@ internal object BackupFiles {
     const val INDEX = ".aroma.json"
     const val RECIPE = "recipe.json"
     const val PHOTO = "full.jpg"
+    const val MEALIE = ".aroma-mealie.json"
 
     /** Format marker; bump [VERSION] for every change a reader must know about. */
     const val FORMAT = "aroma-backup"

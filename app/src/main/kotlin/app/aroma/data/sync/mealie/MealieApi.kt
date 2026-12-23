@@ -70,6 +70,7 @@ interface MealieApi {
     @GET("api/recipes/{slug}")
     suspend fun recipeJson(
         @Path("slug") slug: String,
+        @Header("Authorization") authorization: String? = null,
     ): JsonObject
 
     @POST("api/recipes")

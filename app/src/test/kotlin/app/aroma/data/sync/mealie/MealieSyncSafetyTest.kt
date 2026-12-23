@@ -743,7 +743,9 @@ class MealieSyncSafetyTest(private val version: FakeMealie.Version) {
             photo?.release()
 
             until { next.waiting > 0 }
-            val checkpoint = links.syncPass()!!
+            val checkpoint = withTimeout(WAIT_MILLIS) {
+                links.observeSyncPass().first { it?.position == id }!!
+            }
             assertEquals(SyncPhase.Incoming.name, checkpoint.phase)
             assertEquals(id, checkpoint.position)
             assertEquals(1, checkpoint.processed)
@@ -916,6 +918,49 @@ class MealieSyncSafetyTest(private val version: FakeMealie.Version) {
         assertEquals(SyncPause.InvalidResponse, paused?.pause)
         assertNull(phone.data.database.mealie().syncPass()?.position)
         assertEquals(1, mealie.requests("GET", "/api/media/recipes/$id/images/$ORIGINAL_PHOTO").size)
+    }
+
+    @Test
+    fun `a full catalog repairs unconfirmed swapped links without writing to Mealie`() = runBlocking {
+        val page = "https://example.org/book"
+        val soup = mealie.addRecipe("Soup", "orgURL" to page)
+        val cake = mealie.addRecipe("Cake", "orgURL" to page)
+        phone.run()
+        val links = phone.data.database.mealie()
+        val first = checkNotNull(links.recipeLinkOf(soup))
+        val second = checkNotNull(links.recipeLinkOf(cake))
+        links.deleteRecipeLink(first.localId)
+        links.deleteRecipeLink(second.localId)
+        links.upsertRecipeLinks(
+            listOf(
+                first.copy(localId = second.localId, localVersion = NOT_AGREED),
+                second.copy(localId = first.localId, localVersion = NOT_AGREED),
+            ),
+        )
+        links.protectRestored(first.localId)
+        links.protectRestored(second.localId)
+        val before = mealie.requests.size
+        phone.run()
+        assertEquals(first.localId, links.recipeLinkOf(soup)!!.localId)
+        assertEquals(second.localId, links.recipeLinkOf(cake)!!.localId)
+        assertEquals(2, phone.data.database.recipes().count())
+        assertTrue(mealie.requests.drop(before).none { it.method != "GET" && it.path.startsWith("/api/recipes") })
+    }
+
+    @Test
+    fun `shared sources and distinct video queries never cross link cards`() = runBlocking {
+        val page = "https://example.org/book"
+        val soup = mealie.addRecipe("Soup", "orgURL" to page)
+        val cake = mealie.addRecipe("Cake", "orgURL" to page)
+        val video = mealie.addRecipe("Bread", "orgURL" to "https://example.org/watch?v=A")
+        phone.data.recipes.add(Recipe(id = "", name = "Cake", sourceUrl = page))
+        phone.data.recipes.add(Recipe(id = "", name = "Bread", sourceUrl = "https://example.org/watch?v=B"))
+        phone.run()
+        val links = phone.data.database.mealie()
+        assertEquals("Soup", phone.data.recipes.get(links.recipeLinkOf(soup)!!.localId)!!.name)
+        assertEquals("Cake", phone.data.recipes.get(links.recipeLinkOf(cake)!!.localId)!!.name)
+        assertEquals("https://example.org/watch?v=A", phone.data.recipes.get(links.recipeLinkOf(video)!!.localId)!!.sourceUrl)
+        assertEquals(4, links.recipeLinks().size)
     }
 
     @Test

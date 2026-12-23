@@ -147,13 +147,17 @@ abstract class RecipeDao {
     @Transaction
     open suspend fun write(rows: RecipeRows, search: RecipeSearchEntity) {
         val id = rows.recipe.id
+        val existing = recipe(id) != null
         upsert(rows.recipe)
-        clearIngredients(id)
-        clearSteps(id)
-        clearNotes(id)
-        clearNutrition(id)
-        clearOrganizers(id)
-        clearSearch(id)
+        // The full-text index has no index on recipeId. Scanning it for every new row makes restores quadratic.
+        if (existing) {
+            clearIngredients(id)
+            clearSteps(id)
+            clearNotes(id)
+            clearNutrition(id)
+            clearOrganizers(id)
+            clearSearch(id)
+        }
         insertIngredients(rows.ingredients)
         insertSteps(rows.steps)
         insertNotes(rows.notes)

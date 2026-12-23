@@ -49,6 +49,55 @@ class MealiePortionTest {
     val folder = TemporaryFolder()
 
     @Test
+    fun `four new cards can download together but only the confirmed prefix advances`() = withPhone { phone, mealie ->
+        val links = phone.data.database.mealie()
+        val pass = MealieSyncPass(
+            id = "parallel",
+            connectionId = phone.connection.session.value!!.let { it.connectionId ?: it.catalogConnectionId },
+            full = true,
+            phase = SyncPhase.Incoming.name,
+            ratingsJson = "{}",
+        )
+        val ids = (1..5).map(::orderedId)
+        links.saveSyncPass(pass)
+        links.upsertCatalog(ids.map { id ->
+            mealie.addRecipe(id, id = id)
+            MealieCatalogEntry(pass.id, id, MealieJson.encodeToString(RecipeSummaryDto(id = id, slug = id)))
+        })
+        val holds = ids.take(4).map { mealie.hold("$RECIPES/$it") }
+        val work = async { phone.portion(pass) }
+        try {
+            withTimeout(5_000) { while (holds.any { it.waiting == 0 }) delay(10) }
+            assertTrue(mealie.requests("GET", "$RECIPES/${ids.last()}").isEmpty())
+            holds.drop(1).forEach { it.release() }
+            assertNull(links.syncPass()!!.position)
+            assertTrue(links.recipeLinks().isEmpty())
+        } finally {
+            holds.forEach { it.release() }
+            work.join()
+        }
+        assertEquals(MealieSync.Outcome.Done, work.await())
+        assertEquals(ids, links.recipeLinks().map { it.mealieId }.sorted())
+        assertEquals(5, links.syncPass()!!.processed)
+        assertEquals(5, links.syncPass()!!.added)
+    }
+
+    @Test
+    fun `the next pass distinguishes existing edited and new recipes`() = withPhone { phone, mealie ->
+        val edited = mealie.addRecipe("Soup")
+        mealie.addRecipe("Toast")
+        assertEquals(MealieSync.Outcome.Done, phone.sync.run(full = true))
+        mealie.change(edited, "description" to "New description")
+        mealie.addRecipe("Cake")
+        assertEquals(MealieSync.Outcome.Done, phone.sync.run(full = true))
+        val pass = phone.data.database.mealie().syncPass()!!
+        assertEquals(3, pass.processed)
+        assertEquals(1, pass.added)
+        assertEquals(1, pass.updated)
+        assertEquals(1, pass.unchanged)
+    }
+
+    @Test
     fun portionLogRecordsMalformedJson() = assertPortionLog(
         MockResponse.Builder().addHeader("X-Test-Marker", SECRET).body("{\"$SECRET\":").build(),
         "stage=decode http=200",
@@ -115,14 +164,22 @@ class MealiePortionTest {
         val ids = (1..101).map(::orderedId)
         links.saveSyncPass(pass)
         seedKnownCards(phone, pass, ids)
+        val sql = phone.data.database.openHelper.writableDatabase
+        sql.execSQL("CREATE TABLE checkpoints (position TEXT)")
+        sql.execSQL(
+            "CREATE TRIGGER record_progress AFTER UPDATE ON mealie_sync_pass WHEN NEW.processed > OLD.processed " +
+                "BEGIN INSERT INTO checkpoints VALUES (NEW.position); END",
+        )
         val before = mealie.requests.size
 
         assertEquals(MealieSync.Outcome.Done, phone.portion(pass))
 
         val checkpoint = links.syncPass()!!
         assertEquals(99, checkpoint.processed)
+        assertEquals(99, checkpoint.unchanged)
         assertEquals(SyncPhase.Incoming.name, checkpoint.phase)
         assertEquals(ids[98], checkpoint.position)
+        sql.query("SELECT position FROM checkpoints").use { assertEquals(1, it.count) }
         assertEquals(pass.portion + 1, checkpoint.portion)
         assertEquals(listOf(USER), mealie.requests.drop(before).map { it.path })
         assertEquals(MealieSync.Outcome.Done, phone.portion(checkpoint))

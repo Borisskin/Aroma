@@ -48,6 +48,7 @@ import app.aroma.data.sync.mealie.MealieQueuedChange
 import app.aroma.data.sync.mealie.MealieRecipeLink
 import app.aroma.data.sync.mealie.MealieSyncPass
 import app.aroma.data.sync.mealie.SyncPhone
+import app.aroma.data.sync.mealie.backupScope
 import app.aroma.testing.FakeMealie
 import app.aroma.testing.LocalData
 import app.aroma.testing.PlainCipher
@@ -327,6 +328,122 @@ class BackupsTest {
         }
         assertFalse(backup.decodeToString().contains(SECRET))
         assertFalse(entries(backup).values.any { it.decodeToString().contains(SECRET) })
+    }
+
+    private fun SyncPhone.backups() = Backups(
+        data.database, data.recipes, data.photos, phone.settings, phone.ai, phone.log, "1.2.0", clock,
+        onReplaced = data.database.mealie()::forgetAll,
+        mealieScope = { connection.session.value?.backupScope },
+    )
+
+    @Test
+    fun `recipe payloads can exceed the metadata budget and a changed archive rolls back`() = runBlocking {
+        val description = "Large recipe ".repeat(1000)
+        repeat(12) { phone.data.recipes.add(Recipe(id = "", name = "Soup $it", description = description)) }
+        val archive = phone.export()
+        Phone("limited", BackupLimits(json = 64 * 1024L)).use { limited ->
+            val preview = limited.backups.preview { ByteArrayInputStream(archive) }
+            assertEquals(12, preview.recipes)
+            limited.restore(archive, RestoreMode.Replace)
+            assertEquals(12, limited.data.database.recipes().count())
+        }
+
+        other.data.recipes.add(Recipe(id = "", name = "Keep"))
+        val before = other.tables()
+        val changed = zip(*(entries(archive).toList() + ("extra" to byteArrayOf(1))).toTypedArray())
+        var first = true
+        assertThrows(AromaError.BackupUnreadable::class.java) {
+            runBlocking {
+                other.backups.restore({
+                    ByteArrayInputStream(if (first) archive else changed).also { first = false }
+                }, RestoreMode.Replace)
+            }
+        }
+        assertEquals(before, other.tables())
+    }
+
+    @Test
+    fun `a restored mismatch stays local and a shared page never overrides the recipe name`() = runBlocking {
+        FakeMealie().use { mealie ->
+            val url = "https://example.org/book"
+            val soup = mealie.addRecipe("Soup", "orgURL" to url, "description" to "Mealie")
+            mealie.addRecipe("Toast", "orgURL" to url)
+            val id = phone.data.recipes.add(Recipe(id = "", name = "Soup", sourceUrl = url, description = "Local"))
+            phone.data.recipes.add(Recipe(id = "", name = "Other", sourceUrl = url))
+            val archive = phone.export()
+            SyncPhone("restored", folder.root, scope, clock).use { target ->
+                target.backups().restore({ ByteArrayInputStream(archive) }, RestoreMode.Replace)
+                target.signIn(mealie.url, mealie.email, mealie.password)
+                target.run()
+                val links = target.data.database.mealie()
+                assertNotNull(links.syncPass()!!.completedAt)
+                assertEquals(id, links.recipeLinkOf(soup)!!.localId)
+                assertEquals(3, target.data.database.recipes().count())
+                assertEquals(1, links.unlinkedRecipes().size)
+                assertFalse(mealie.requests.any { it.method != "GET" && it.path.startsWith("/api/recipes") })
+            }
+        }
+    }
+
+    @Test
+    fun `a restored local recipe stays local until edited`() = runBlocking {
+        phone.data.recipes.add(Recipe(id = "", name = "Local copy"))
+        val archive = phone.export()
+        other.backups.restore({ ByteArrayInputStream(archive) }, RestoreMode.Replace)
+        val links = other.data.database.mealie()
+        assertTrue(links.outgoingRecipesAfter(null, 1).isEmpty())
+        val recipe = other.data.recipes.get(other.data.database.recipes().ids().single())!!
+        other.data.recipes.update(recipe.copy(description = "edited"))
+        assertEquals(listOf(recipe.id), links.outgoingRecipesAfter(null, 1))
+    }
+
+    @Test
+    fun `restoring before sign in skips unchanged cards only on the original server`() = runBlocking {
+        FakeMealie().use { mealie ->
+            val soup = mealie.addRecipe("Soup")
+            val toast = mealie.addRecipe("Toast")
+            val out = ByteArrayOutputStream()
+            SyncPhone("source", folder.root, scope, clock).use { source ->
+                source.signIn(mealie.url, mealie.email, mealie.password)
+                source.run()
+                assertEquals(2, source.backups().export(out))
+                val token = source.connection.session.value!!.token
+                val exported = entries(out.toByteArray()).filterKeys { it.endsWith(BackupFiles.MEALIE) }
+                assertEquals(2, exported.size)
+                for (bytes in exported.values) {
+                    val link = Json.parseToJsonElement(bytes.decodeToString()).jsonObject.getValue("link").jsonObject
+                    assertFalse("base" in link)
+                }
+                assertFalse(entries(out.toByteArray()).values.any { it.decodeToString().contains(token) })
+            }
+            mealie.change(toast, "description" to "New description")
+            val before = mealie.requests("GET", "/api/recipes/$soup").size
+            SyncPhone("target", folder.root, scope, clock).use { target ->
+                target.backups().restore({ ByteArrayInputStream(out.toByteArray()) }, RestoreMode.Replace)
+                val links = target.data.database.mealie()
+                assertTrue(links.recipeLinks().isEmpty())
+                target.signIn(mealie.url, mealie.email, mealie.password)
+                target.run()
+                assertEquals(2, links.recipeLinks().size)
+                assertEquals("New description", target.data.recipes.get(links.recipeLinkOf(toast)!!.localId)!!.description)
+                assertEquals(before, mealie.requests("GET", "/api/recipes/$soup").size)
+                val recipe = target.data.recipes.get(links.recipeLinkOf(soup)!!.localId)!!
+                target.data.recipes.update(recipe.copy(description = "From phone"))
+                target.run()
+                assertEquals("From phone", mealie.recipe(soup)!!["description"]!!.jsonPrimitive.content)
+            }
+            FakeMealie().use { another ->
+                another.addRecipe("Soup", id = soup)
+                another.addRecipe("Toast", id = toast)
+                SyncPhone("different", folder.root, scope, clock).use { target ->
+                    target.backups().restore({ ByteArrayInputStream(out.toByteArray()) }, RestoreMode.Replace)
+                    target.signIn(another.url, another.email, another.password)
+                    target.run()
+                    assertEquals(1, another.requests("GET", "/api/recipes/$soup").size)
+                    assertEquals(2, target.data.database.mealie().recipeLinks().size)
+                }
+            }
+        }
     }
 
     @Test

@@ -43,9 +43,9 @@ class MealieViewModel(private val sync: ServerSync, private val imports: ServerI
 
     fun setUsername(text: String) = form.update { it.copy(username = text, error = null) }
 
-    fun find() =
+    fun find(movingFrom: String? = null) =
         work {
-            val server = sync.find(form.value.address)
+            val server = sync.find(form.value.address).copy(movingFrom = movingFrom)
             form.update { it.copy(server = server, useToken = !server.passwordSignIn) }
         }
 

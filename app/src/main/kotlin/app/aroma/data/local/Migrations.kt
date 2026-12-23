@@ -37,7 +37,52 @@ object Migrations {
             }
         }
 
-    val All = arrayOf(From1To2, From2To3)
+    val From3To4 =
+        object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (counter in listOf("added", "updated", "unchanged")) {
+                    db.execSQL("ALTER TABLE `mealie_sync_pass` ADD COLUMN `$counter` INTEGER NOT NULL DEFAULT 0")
+                }
+            }
+        }
+
+    val From4To5 =
+        object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE mealie_restored_recipe (scope TEXT NOT NULL, localId TEXT NOT NULL PRIMARY KEY, " +
+                        "mealieId TEXT NOT NULL, slug TEXT NOT NULL, serverVersion TEXT, localVersion INTEGER NOT NULL, " +
+                        "base TEXT NOT NULL, complete INTEGER NOT NULL, photoVersion TEXT, photoId TEXT, " +
+                        "rating REAL, favorite INTEGER NOT NULL)",
+                )
+            }
+        }
+
+    val From5To6 =
+        object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE mealie_restored_local (localId TEXT NOT NULL PRIMARY KEY, version INTEGER NOT NULL, " +
+                        "FOREIGN KEY(localId) REFERENCES recipe(id) ON DELETE CASCADE)",
+                )
+                // An interrupted first reconciliation can contain speculative matches from the old URL matcher.
+                val interrupted = "phase = 'Outgoing' AND pause = 'Forbidden' AND completedAt IS NULL " +
+                    "AND lastSuccessfulAt IS NULL AND createLocalId IS NULL AND full = 1"
+                db.execSQL(
+                    "INSERT INTO mealie_restored_local SELECT r.id, r.updatedAt FROM recipe r " +
+                        "LEFT JOIN mealie_recipe l ON r.id = l.localId WHERE (l.localId IS NULL OR l.localVersion = -1) " +
+                        "AND EXISTS (SELECT 1 FROM mealie_sync_pass WHERE $interrupted)",
+                )
+                db.execSQL(
+                    "UPDATE mealie_sync_pass SET phase = 'Catalog', page = 1, position = NULL, boundary = NULL, " +
+                        "listed = 0, processed = 0, saved = 0, added = 0, updated = 0, unchanged = 0, deferred = 0, " +
+                        "estimated = NULL, ratingsJson = NULL, portion = portion + 1 WHERE $interrupted",
+                )
+                db.execSQL("DELETE FROM mealie_catalog WHERE EXISTS (SELECT 1 FROM mealie_restored_local)")
+            }
+        }
+
+    val All = arrayOf(From1To2, From2To3, From3To4, From4To5, From5To6)
 
     /** Must match the schema Room generates for version 2. */
     private val Version2 =

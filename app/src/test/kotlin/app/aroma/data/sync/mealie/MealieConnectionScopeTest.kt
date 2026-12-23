@@ -75,6 +75,42 @@ class MealieConnectionScopeTest {
     }
 
     @Test
+    fun `moving the same database keeps the checkpoint and rejects another database`() = runBlocking {
+        val id = mealie.addRecipe("Soup")
+        val original = serverSync.find(mealie.url)
+        serverSync.connectWithToken(original, mealie.token())
+        sync.run(full = true)
+        val link = checkNotNull(links.recipeLinkOf(id))
+        val checkpoint = checkNotNull(links.syncPass()).copy(
+            completedAt = null,
+            phase = SyncPhase.Incoming.name,
+            position = id,
+            pause = SyncPause.Manual.name,
+        )
+        links.saveSyncPass(checkpoint)
+        val initial = checkNotNull(store.load())
+        FakeMealie().use { moved ->
+            val server = serverSync.find(moved.url).copy(movingFrom = original.address)
+            val refused = runCatching { serverSync.connectWithToken(server, moved.token()) }
+            assertTrue(refused.exceptionOrNull() is SyncScopeChanged)
+            assertEquals(initial, store.load())
+            moved.addRecipe("Soup", id = id)
+            val ordinary = runCatching { serverSync.connectWithToken(server.copy(movingFrom = null), moved.token()) }
+            assertTrue(ordinary.exceptionOrNull() is SyncScopeChanged)
+            assertEquals(initial, store.load())
+            serverSync.connect(server, moved.email, moved.password)
+            assertEquals(server.address, store.load()?.serverUrl)
+            assertEquals(initial.connectionId, store.load()?.connectionId)
+            assertEquals(checkpoint, links.syncPass())
+            assertEquals(link, links.recipeLinkOf(id))
+            connection.verifyScope()
+            serverSync.connectWithToken(original.copy(movingFrom = moved.url), mealie.token())
+            assertEquals(initial.serverUrl, store.load()?.serverUrl)
+            assertEquals(checkpoint, links.syncPass())
+        }
+    }
+
+    @Test
     fun `signing in as a different user on the same server keeps the active session`() =
         runBlocking {
             val server = sync.find(mealie.url)

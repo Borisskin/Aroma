@@ -12,6 +12,8 @@ import app.aroma.data.sync.mealie.MealieLink
 import app.aroma.data.sync.mealie.MealieQueuedChange
 import app.aroma.data.sync.mealie.MealieRecipeLink
 import app.aroma.data.sync.mealie.MealieSyncPass
+import app.aroma.data.sync.mealie.RestoredLocal
+import app.aroma.data.sync.mealie.RestoredRecipeLink
 
 @Database(
     entities = [
@@ -35,6 +37,8 @@ import app.aroma.data.sync.mealie.MealieSyncPass
         RecipeSearchEntity::class,
         PantryNeedsEntity::class,
         MealieRecipeLink::class,
+        RestoredRecipeLink::class,
+        RestoredLocal::class,
         MealieLink::class,
         MealieItemLink::class,
         MealieQueuedChange::class,
@@ -42,7 +46,7 @@ import app.aroma.data.sync.mealie.MealieSyncPass
         MealieSyncPass::class,
         MealieCatalogEntry::class,
     ],
-    version = 3,
+    version = 6,
     exportSchema = true,
 )
 abstract class AromaDatabase : RoomDatabase() {

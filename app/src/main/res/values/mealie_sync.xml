@@ -38,8 +38,20 @@
         <item quantity="other">%1$d recipes found</item>
     </plurals>
     <plurals name="mealie_sync_processed">
-        <item quantity="one">%1$d recipe processed</item>
-        <item quantity="other">%1$d recipes processed</item>
+        <item quantity="one">%1$d recipe checked</item>
+        <item quantity="other">%1$d recipes checked</item>
+    </plurals>
+    <plurals name="mealie_sync_added">
+        <item quantity="one">%1$d recipe added</item>
+        <item quantity="other">%1$d recipes added</item>
+    </plurals>
+    <plurals name="mealie_sync_updated">
+        <item quantity="one">%1$d recipe updated</item>
+        <item quantity="other">%1$d recipes updated</item>
+    </plurals>
+    <plurals name="mealie_sync_unchanged">
+        <item quantity="one">%1$d recipe unchanged</item>
+        <item quantity="other">%1$d recipes unchanged</item>
     </plurals>
     <plurals name="mealie_sync_saved">
         <item quantity="one">%1$d recipe saved</item>
@@ -72,4 +84,6 @@
     <string name="mealie_sync_android_system_processing">Android paused syncing to finish other tasks.</string>
     <string name="mealie_sync_android_launch_time_changed">Android changed when it expects Aroma to open.</string>
     <string name="mealie_sync_android_foreground_timeout">Android stopped syncing after it reached the time limit.</string>
+    <string name="mealie_move">Change server address</string>
+    <string name="mealie_move_note">Sign in to the same Mealie account and group at the new address to keep your sync progress.</string>
 </resources>

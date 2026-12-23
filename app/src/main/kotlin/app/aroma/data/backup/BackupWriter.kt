@@ -17,6 +17,7 @@ import app.aroma.data.local.toFood
 import app.aroma.data.local.toUnit
 import app.aroma.data.photo.PhotoStore
 import app.aroma.data.repository.RecipeRepository
+import app.aroma.data.sync.mealie.RestoredRecipeLink
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonObject
@@ -40,6 +41,7 @@ internal class BackupWriter(
     private val photos: PhotoStore,
     private val settings: suspend () -> BackupSettings,
     private val appVersion: String,
+    private val mealieScope: () -> String?,
 ) {
     private val dao = database.backup()
 
@@ -58,11 +60,16 @@ internal class BackupWriter(
                     database.withTransaction {
                         recipes.get(id)?.let { recipe ->
                             val history = database.recipes().cooked(id).map { BackupCooked(it.id, it.cookedAt.iso()) }
-                            backupOf(recipe, history, database.recipes().recipe(id)?.userUpdatedAt ?: 0L).let { recipe to it }
+                            val backup = backupOf(recipe, history, database.recipes().recipe(id)?.userUpdatedAt ?: 0L)
+                            val links = database.mealie()
+                            val restored = mealieScope()?.let { scope ->
+                                links.backupLink(id)?.let { RestoredRecipeLink(scope, it) }
+                            } ?: links.stagedRecipeLink(id)
+                            Triple(recipe, backup, restored)
                         }
                     }
                 if (read != null) {
-                    val (recipe, backup) = read
+                    val (recipe, backup, restored) = read
                     val folder = folders.getValue(id)
                     val photo =
                         recipe.photo
@@ -71,6 +78,13 @@ internal class BackupWriter(
                             ?.readBytes()
                     zip.json("$folder/${BackupFiles.RECIPE}", recipeJson(recipe, backup, photo != null).toString())
                     photo?.let { zip.stored("$folder/${BackupFiles.PHOTO}", it) }
+                    if (restored != null && restored.link.complete && restored.link.photoId == recipe.photo?.id &&
+                        (recipe.photo == null || photo != null)
+                    ) {
+                        val compact = restored.copy(link = restored.link.copy(base = ""))
+                        val json = BackupFiles.Json.encodeToString(RestoredRecipeLink.serializer(), compact)
+                        zip.json("$folder/${BackupFiles.MEALIE}", json)
+                    }
                     written += folder
                 }
                 onProgress(done + 1, rows.size)

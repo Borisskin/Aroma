@@ -30,7 +30,7 @@ import java.io.File
 @Config(application = TestApp::class)
 class AromaDatabaseMigrationTest(private val oldVersion: Int) {
     @Test
-    fun `opening an existing database upgrades to schema 3 and keeps complete and incomplete recipes and links`() =
+    fun `opening an existing database upgrades to schema 6 and keeps complete and incomplete recipes and links`() =
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Context>()
             createOldDatabase(context)
@@ -64,16 +64,31 @@ class AromaDatabaseMigrationTest(private val oldVersion: Int) {
                 assertEquals("cake", cakeLink.slug)
                 assertNull(cakeLink.serverVersion)
                 assertFalse(cakeLink.complete)
-                if (oldVersion == 2) {
+                if (oldVersion >= 2) {
                     assertEquals("local-soup", soupLink.localId)
                     assertEquals("local-cake", cakeLink.localId)
                     assertEquals(SoupJson, soupLink.base)
                     assertEquals(CakeJson, cakeLink.base)
                 }
-                assertEquals("Schema after opening version $oldVersion", 3, opened.version)
+                assertEquals("Schema after opening version $oldVersion", 6, opened.version)
 
                 val pass = MealieSyncPass(id = "pass", connectionId = "connection", full = true)
-                assertNull(mealie.syncPass())
+                if (oldVersion == 3) {
+                    val resumed = checkNotNull(mealie.syncPass())
+                    assertEquals("r-soup", resumed.position)
+                    assertEquals(17, resumed.processed)
+                    assertEquals(9, resumed.saved)
+                    assertEquals(0, resumed.added + resumed.updated + resumed.unchanged)
+                } else if (oldVersion == 5) {
+                    val resumed = checkNotNull(mealie.syncPass())
+                    assertEquals("Catalog", resumed.phase)
+                    assertEquals("Forbidden", resumed.pause)
+                    assertNull(resumed.position)
+                    assertEquals(0, resumed.processed)
+                    assertTrue(mealie.outgoingRecipesAfter(null, 10).isEmpty())
+                } else {
+                    assertNull(mealie.syncPass())
+                }
                 assertEquals(0, mealie.catalogCount(pass.id))
                 mealie.saveSyncPass(pass)
                 assertEquals(pass, mealie.observeSyncPass().first())
@@ -150,6 +165,21 @@ class AromaDatabaseMigrationTest(private val oldVersion: Int) {
                     arrayOf(ServerVersion, SoupJson, CakeJson),
                 )
             }
+            if (oldVersion == 3) {
+                db.execSQL(
+                    "INSERT INTO mealie_sync_pass (slot, id, connectionId, full, localOnly, phase, portion, page, position, " +
+                        "listed, processed, saved, pendingFull, pendingLocal, deferred) " +
+                        "VALUES (0, 'pass', 'connection', 1, 0, 'Incoming', 1, 1, 'r-soup', 100, 17, 9, 0, 0, 0)",
+                )
+            }
+            if (oldVersion == 5) {
+                db.execSQL("UPDATE mealie_recipe SET localVersion = -1 WHERE localId = 'local-soup'")
+                db.execSQL(
+                    "INSERT INTO mealie_sync_pass (slot, id, connectionId, full, localOnly, phase, portion, page, position, " +
+                        "listed, processed, saved, pendingFull, pendingLocal, deferred, pause) " +
+                        "VALUES (0, 'pass', 'connection', 1, 0, 'Outgoing', 12, 4, 'local-cake', 100, 100, 9, 0, 0, 0, 'Forbidden')",
+                )
+            }
             db.version = oldVersion
         }
     }
@@ -164,6 +194,6 @@ class AromaDatabaseMigrationTest(private val oldVersion: Int) {
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "Room {0}")
-        fun versions() = listOf(arrayOf(1), arrayOf(2))
+        fun versions() = listOf(arrayOf(1), arrayOf(2), arrayOf(3), arrayOf(4), arrayOf(5))
     }
 }

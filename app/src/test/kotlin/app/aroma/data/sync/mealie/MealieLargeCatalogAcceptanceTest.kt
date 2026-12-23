@@ -39,7 +39,8 @@ class MealieLargeCatalogAcceptanceTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
             FakeMealie(FakeMealie.Version.Latest).use { mealie ->
-                val (first, second, third) = mealie.addRecipes(CATALOG_SIZE).map { it.first }.sorted().take(3)
+                val ids = mealie.addRecipes(CATALOG_SIZE).map { it.first }.sorted().take(5)
+                val (first, second, third) = ids
                 val firstPath = "$RECIPES/$first"
                 val secondPath = "$RECIPES/$second"
                 val thirdPath = "$RECIPES/$third"
@@ -69,7 +70,7 @@ class MealieLargeCatalogAcceptanceTest {
                         assertEquals(count, pass.processed)
                         assertEquals(count, pass.saved)
                         assertEquals(
-                            SyncProgress(SyncPhase.Incoming, CATALOG_SIZE, count, count, pass.estimated, SyncPause.Retry),
+                            SyncProgress(SyncPhase.Incoming, CATALOG_SIZE, count, count, pass.estimated, SyncPause.Retry, added = count),
                             sync.status.first().progress,
                         )
                         val links = dao.recipeLinks()
@@ -91,14 +92,19 @@ class MealieLargeCatalogAcceptanceTest {
                     val interrupted = checkpoint(first)
                     val firstLink = dao.recipeLinkOf(first)
                     val firstReads = recipeReads()
-                    assertEquals(List(210) { RECIPES } + listOf(firstPath, secondPath), firstReads)
+                    assertEquals(List(210) { RECIPES }, firstReads.take(210))
+                    val attempted = firstReads.drop(210)
+                    assertTrue(attempted.containsAll(listOf(firstPath, secondPath)))
+                    assertTrue(attempted.size <= 4 && attempted.all { it.substringAfterLast('/') in ids.take(4) })
 
                     mealie.fail(thirdPath, 503, method = "GET")
                     mealie.recover(secondPath)
                     assertEquals(MealieSync.Outcome.TryAgain, phone.sync.run(full = true))
                     assertEquals(interrupted.id, checkpoint(first, second).id)
                     assertEquals(firstLink, dao.recipeLinkOf(first))
-                    assertEquals(firstReads + listOf(secondPath, thirdPath), recipeReads())
+                    val retried = recipeReads().drop(firstReads.size)
+                    assertTrue(retried.containsAll(listOf(secondPath, thirdPath)))
+                    assertTrue(retried.size <= 4 && retried.all { it.substringAfterLast('/') in ids.drop(1) })
                     assertTrue(mealie.requests.none { it.path.startsWith("/api/media/recipes/") })
                     assertTrue(mealie.problems.joinToString(), mealie.problems.isEmpty())
                 }

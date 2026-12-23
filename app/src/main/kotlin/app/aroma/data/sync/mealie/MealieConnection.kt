@@ -80,12 +80,12 @@ class MealieConnection(private val store: SessionStore, private val clients: Mea
      * Trades a password sign-in for a long-lived API token named after the device. The user is read first,
      * so a failed sign-in leaves no orphaned token.
      */
-    suspend fun signIn(server: FoundServer, username: String, password: String): Session {
+    suspend fun signIn(server: FoundServer, username: String, password: String, knownRecipe: String? = null): Session {
         val api = clients.create(baseUrl(server.address))
         val accessToken = signingIn(401, 400) { api.signIn(username.trim(), password).accessToken }
         val bearer = "Bearer $accessToken"
         val user = mealieCall { api.currentUser(bearer) }
-        return start(server, accessToken, user) {
+        return start(server, accessToken, user, knownRecipe) {
             try {
                 mealieCall { api.createApiToken(ApiTokenRequest("Aroma ($deviceName)"), bearer) }
             } catch (_: AromaError) {
@@ -96,10 +96,10 @@ class MealieConnection(private val store: SessionStore, private val clients: Mea
     }
 
     /** The user's own token is never revoked on disconnect. */
-    suspend fun signInWithToken(server: FoundServer, token: String): Session {
+    suspend fun signInWithToken(server: FoundServer, token: String, knownRecipe: String? = null): Session {
         val api = clients.create(baseUrl(server.address))
         val user = signingIn(401) { api.currentUser("Bearer ${token.trim()}") }
-        return start(server, token.trim(), user)
+        return start(server, token.trim(), user, knownRecipe)
     }
 
     /** Checks that Mealie still returns the identity whose catalog the phone is reconciling. */
@@ -176,12 +176,22 @@ class MealieConnection(private val store: SessionStore, private val clients: Mea
         server: FoundServer,
         token: String,
         user: UserDto,
+        knownRecipe: String?,
         createToken: suspend () -> ApiTokenDto? = { null },
     ): Session =
         changes.withLock {
             val previous = current.value ?: store.load()
-            if (previous != null && (baseUrl(previous.serverUrl) != baseUrl(server.address) || !previous.matches(user))) {
-                throw SyncScopeChanged()
+            if (server.movingFrom != null && previous?.serverUrl != server.movingFrom) throw SyncScopeChanged()
+            if (previous != null && !previous.matches(user)) throw SyncScopeChanged()
+            if (previous != null && baseUrl(previous.serverUrl) != baseUrl(server.address)) {
+                if (server.movingFrom == null || previous.groupId.isNullOrBlank() || previous.userId.isBlank()) throw SyncScopeChanged()
+                // Only send the newly supplied credentials to the new address.
+                if (knownRecipe != null) {
+                    val api = clients.create(baseUrl(server.address))
+                    val card = orMissing { api.recipeJson(knownRecipe, "Bearer $token") }
+                    if (card?.text("id") != knownRecipe) throw SyncScopeChanged()
+                    card.checkedRecipeCard(expectedId = knownRecipe)
+                }
             }
             val apiToken = createToken()
             val session =

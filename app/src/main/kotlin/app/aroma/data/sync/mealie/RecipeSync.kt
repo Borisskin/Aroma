@@ -13,8 +13,13 @@ import app.aroma.data.repository.RecipeRepository
 import app.aroma.data.sync.SyncPause
 import app.aroma.data.sync.SyncPhase
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.asContextElement
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.supervisorScope
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -109,43 +114,104 @@ internal class RecipeSync(private val round: SyncRound) {
         while (true) {
             val entries = links.catalogAfter(pass.id, pass.position, PAGE_SIZE)
             if (entries.isEmpty()) return advance(pass, SyncPhase.Missing)
-            for (entry in entries) {
-                if (!take()) return pass
+            val states = links.recipeLinksFor(entries.map { it.id }).associateBy { it.mealieId }
+            val unchanged = entries.map { entry ->
+                val link = states[entry.id] ?: return@map false
+                val version = instantOf(entry.decode().updatedAt)
+                link.complete && version != null && version == instantOf(link.serverVersion)
+            }
+            var start = 0
+            while (start < entries.size) {
+                var end = start
+                if (unchanged[start]) {
+                    while (end < entries.size && unchanged[end] && take()) end++
+                    if (start == end) return pass
+                    val count = end - start
+                    pass = confirm(pass) {
+                        it.copy(position = entries[end - 1].id, processed = it.processed + count, unchanged = it.unchanged + count)
+                    }
+                } else {
+                    while (end < entries.size && !unchanged[end] && end - start < PARALLEL_CARDS) end++
+                    pass = incomingBatch(pass, entries.subList(start, end), held.keys, states)
+                    if (pass.position != entries[end - 1].id) return pass
+                }
+                start = end
+            }
+        }
+    }
+
+    internal enum class Change { Added, Updated, Unchanged }
+
+    private fun MealieSyncPass.record(id: String, change: Change, counted: Boolean = false) = copy(
+        position = id,
+        processed = processed + if (counted) 0 else 1,
+        saved = saved + if (change == Change.Unchanged) 0 else 1,
+        added = added + if (change == Change.Added) 1 else 0,
+        updated = updated + if (change == Change.Updated) 1 else 0,
+        unchanged = unchanged + if (change == Change.Unchanged) 1 else 0,
+    )
+
+    private data class PendingCard(
+        val entry: MealieCatalogEntry,
+        val localId: String?,
+        val trace: MealiePortionTrace,
+        val response: Deferred<JsonObject?>?,
+    )
+
+    // Only reads overlap. A failed read must never advance the checkpoint past its UUID.
+    private suspend fun incomingBatch(
+        initial: MealieSyncPass,
+        batch: List<MealieCatalogEntry>,
+        held: Set<String>,
+        states: Map<String, RecipeLinkState>,
+    ): MealieSyncPass = supervisorScope {
+        var pass = initial
+        val pending = mutableListOf<PendingCard>()
+        try {
+            for (entry in batch) {
+                if (!take()) break
+                requireCurrent(pass)
+                val link = states[entry.id]
+                val trace = MealiePortionTrace()
+                val response = if (link == null && entry.id in held) {
+                    null
+                } else {
+                    if (!take()) break
+                    async(requestTrace.asContextElement(trace), start = CoroutineStart.UNDISPATCHED) {
+                        orMissing { api.recipeJson(entry.id).checkedRecipeCard(expectedId = entry.id) }
+                    }
+                }
+                pending += PendingCard(entry, link?.localId, trace, response)
+            }
+            for ((entry, localId, trace, response) in pending) {
                 currentCoroutineContext().ensureActive()
                 requireCurrent(pass)
-                val confirmed: suspend (Boolean) -> Unit = { saved ->
-                    pass = confirm(pass) {
-                        it.copy(position = entry.id, processed = it.processed + 1, saved = it.saved + if (saved) 1 else 0)
-                    }
+                val confirmed: suspend (Change) -> Unit = { change ->
+                    pass = confirm(pass) { it.record(entry.id, change) }
                 }
-                val summary = entry.decode()
-                val link = links.recipeLinkOf(entry.id)
+                if (response == null) {
+                    pass = confirm(pass) { it.copy(position = entry.id, deferred = it.deferred + 1) }
+                    continue
+                }
+                val server = try {
+                    response.await()
+                } finally {
+                    requestTrace.get()?.last = trace.last
+                }
+                requireCurrent(pass)
                 when {
-                    link == null && entry.id in held -> {
-                        pass = confirm(pass) { it.copy(position = entry.id, deferred = it.deferred + 1) }
+                    server == null -> pass = confirm(pass) {
+                        links.upsertCatalog(listOf(entry.copy(missing = true)))
+                        it.copy(position = entry.id, processed = it.processed + 1)
                     }
-                    link?.complete == true && instantOf(summary.updatedAt) != null && sameVersion(summary.updatedAt, link.serverVersion) -> {
-                        confirmed(false)
-                    }
-                    else -> {
-                        val server = orMissing { readCard(entry.id) }
-                        when {
-                            server == null -> {
-                                pass = confirm(pass) {
-                                    links.upsertCatalog(listOf(entry.copy(missing = true)))
-                                    it.copy(position = entry.id, processed = it.processed + 1)
-                                }
-                            }
-                            link == null -> adopt(server, confirmed)
-                            else -> merge(link.localId, server, confirmed)
-                        }
-                    }
+                    localId == null -> adopt(server, confirmed)
+                    else -> merge(localId, server, confirmed)
                 }
-                if (pass.position != entry.id) {
-                    unlinked = Unlinked(recipesOf(links.unlinkedRecipes()))
-                    break
-                }
+                if (pass.position != entry.id) break
             }
+            pass
+        } finally {
+            pending.forEach { it.response?.cancel() }
         }
     }
 
@@ -172,8 +238,8 @@ internal class RecipeSync(private val round: SyncRound) {
                         it.copy(position = candidate.mealieId)
                     }
                 } else {
-                    val confirmed: suspend (Boolean) -> Unit = { saved ->
-                        pass = confirm(pass) { it.copy(position = candidate.mealieId, saved = it.saved + if (saved) 1 else 0) }
+                    val confirmed: suspend (Change) -> Unit = { change ->
+                        pass = confirm(pass) { it.record(candidate.mealieId, change, counted = true) }
                     }
                     if (localId == null) {
                         if (refreshUnlinked) unlinked = Unlinked(recipesOf(links.unlinkedRecipes()))
@@ -312,6 +378,11 @@ internal class RecipeSync(private val round: SyncRound) {
                 }
             pass = confirm(pass) { current ->
                 if (entries.isNotEmpty()) links.upsertCatalog(entries)
+                if (done && current.full) {
+                    links.unbindUnconfirmed()
+                    round.session.backupScope?.let { links.activateRecipeLinks(current.id, it) }
+                    links.clearStagedRecipeLinks()
+                }
                 current.copy(
                     phase = if (done) SyncPhase.Incoming.name else SyncPhase.Catalog.name,
                     page = if (byId) current.page else current.page + 1,
@@ -353,36 +424,62 @@ internal class RecipeSync(private val round: SyncRound) {
     }
 
     /** Joins an unlinked Mealie recipe with a local one of the same source or name, or brings it to the phone. */
-    private suspend fun adopt(server: JsonObject, confirmed: suspend (Boolean) -> Unit) {
+    private suspend fun adopt(server: JsonObject, confirmed: suspend (Change) -> Unit) {
         val dto = server.dto()
-        val same = unlinked.take(dto.orgURL, dto.name)?.let { round.recipes.get(it) }
+        val same = unlinked.take(dto)?.let { round.recipes.get(it) }
         if (same != null) join(same, server, confirmed) else bring(UUID.randomUUID().toString(), server, confirmed)
     }
 
     /** Unlinked local recipes, each matchable once. Same name from different sources means different recipes. */
-    private class Unlinked(recipes: List<RecipeEntity>) {
-        private val sources = recipes.associate { it.id to it.sourceUrl?.let(::sourceKey) }
-        private val bySource =
-            recipes.filter { it.sourceUrl != null }.groupBy { sourceKey(it.sourceUrl!!) }.mapValues { (_, it) ->
-                it.map { r -> r.id }.toMutableList()
-            }
-        private val byName = recipes.groupBy { nameKey(it.name) }.mapValues { (_, it) -> it.map { r -> r.id }.toMutableList() }
+    private inner class Unlinked(recipes: List<RecipeEntity>) {
+        private val byName = recipes.groupBy { nameKey(it.name) }
+        private val bySource = recipes.groupBy { it.sourceUrl?.let(::sourceKey) }
+        private val used = mutableSetOf<String>()
+        private var uniqueSources: Set<String>? = null
 
-        /** Takes a match by [source], else by [name] with no conflicting source; each id matches once. */
-        fun take(source: String?, name: String): String? {
-            val key = source?.let(::sourceKey)
-            val id =
-                key?.let { bySource[it]?.firstOrNull() }
-                    ?: byName[nameKey(name)]?.firstOrNull { key == null || sources[it] == null }
-                    ?: return null
-            bySource.values.forEach { it.remove(id) }
-            byName.values.forEach { it.remove(id) }
-            return id
+        suspend fun take(card: RecipeDto): String? {
+            val key = card.orgURL?.let(::sourceKey)
+            val names = byName[nameKey(card.name)].orEmpty()
+            val exact = names.filter { it.sourceUrl?.let(::sourceKey) == key }
+            val match = when {
+                exact.size > 1 -> {
+                    val created = instantOf(card.createdAt)?.toEpochMilli() ?: return null
+                    exact.singleOrNull { it.createdAt == created }
+                }
+                exact.isNotEmpty() -> exact.singleOrNull()
+                names.isNotEmpty() -> names.singleOrNull { key == null || it.sourceUrl == null }
+                key != null -> renamed(key)
+                else -> null
+            }
+            return match?.id?.takeIf(used::add)
+        }
+
+        // Only an ordinary first connection can infer a rename from a one-to-one source.
+        private suspend fun renamed(key: String): RecipeEntity? {
+            val row = bySource[key]?.singleOrNull() ?: return null
+            if (row.id in used || links.restored(row.id, row.updatedAt)) return null
+            if (uniqueSources == null) {
+                val pass = links.syncPass() ?: return null
+                if (!pass.full) return null
+                val counts = mutableMapOf<String, Int>()
+                var after: String? = null
+                while (true) {
+                    val page = links.catalogAfter(pass.id, after, PAGE_SIZE)
+                    if (page.isEmpty()) break
+                    for (item in page) {
+                        val url = item.decode().orgURL?.let(::sourceKey) ?: continue
+                        counts[url] = (counts[url] ?: 0) + 1
+                    }
+                    after = page.last().id
+                }
+                uniqueSources = counts.filterValues { it == 1 }.keys
+            }
+            return row.takeIf { key in uniqueSources.orEmpty() }
         }
     }
 
     /** Saves [server] locally as recipe [id], linked, also for an import's new Mealie recipe. */
-    suspend fun bring(id: String, server: JsonObject, confirmed: suspend (Boolean) -> Unit = {}) {
+    suspend fun bring(id: String, server: JsonObject, confirmed: suspend (Change) -> Unit = {}) {
         val dto = server.dto()
         val key = imageKey(dto.image)
         val photo = key?.let { Photo(UUID.randomUUID().toString()) }
@@ -399,12 +496,12 @@ internal class RecipeSync(private val round: SyncRound) {
         round.transaction {
             round.recipes.restore(recipe, now)
             links.upsertRecipeLinks(listOf(linkOf(id, server, now, key, photo?.id, recipe.rating, recipe.isFavorite)))
-            confirmed(true)
+            confirmed(Change.Added)
         }
     }
 
     /** Merges a matched pair per part: the side that has it wins, else the newer; local extras are pushed later. */
-    private suspend fun join(local: Recipe, server: JsonObject, confirmed: suspend (Boolean) -> Unit) {
+    private suspend fun join(local: Recipe, server: JsonObject, confirmed: suspend (Change) -> Unit) {
         val row = rows.recipe(local.id) ?: return
         if (row.updatedAt != local.updatedAt.toEpochMilli()) return
         val dto = server.dto()
@@ -442,6 +539,8 @@ internal class RecipeSync(private val round: SyncRound) {
             val current = round.recipes.get(fresh.id) ?: return@transaction
             val joined = if (fresh.userUpdatedAt != row.userUpdatedAt || current != local) merged.withUserFields(current) else merged
             round.recipes.restore(joined.copy(updatedAt = Instant.ofEpochMilli(now)), fresh.userUpdatedAt)
+            val restored = links.restored(local.id, row.updatedAt)
+            if (restored) links.protectRestored(local.id)
             val agreed = agreed(joined, server, keeps)
             // Without a Mealie photo, leave photoId unset so the local one is pushed.
             val photoId = if (key != null) photo?.id else null
@@ -450,7 +549,7 @@ internal class RecipeSync(private val round: SyncRound) {
                     linkOf(
                         local.id,
                         server,
-                        if (agreed) now else NOT_AGREED,
+                        if (agreed || restored) now else NOT_AGREED,
                         key,
                         photoId,
                         serverRating,
@@ -458,7 +557,7 @@ internal class RecipeSync(private val round: SyncRound) {
                     ),
                 ),
             )
-            confirmed(true)
+            confirmed(if (joined == current) Change.Unchanged else Change.Updated)
         }
     }
 
@@ -466,7 +565,7 @@ internal class RecipeSync(private val round: SyncRound) {
      * Takes Mealie's changes since the base; parts both sides changed differently are conflicts.
      * Local changes are pushed afterwards.
      */
-    private suspend fun merge(localId: String, server: JsonObject, confirmed: suspend (Boolean) -> Unit) {
+    private suspend fun merge(localId: String, server: JsonObject, confirmed: suspend (Change) -> Unit) {
         val link = links.recipeLink(localId) ?: return
         val row = rows.recipe(localId)
         val local = row?.let { round.recipes.get(it.id) }
@@ -477,23 +576,24 @@ internal class RecipeSync(private val round: SyncRound) {
                 if (!sameVersion(server.text("updatedAt"), link.serverVersion)) {
                     bringBack(link, server, confirmed)
                 } else {
-                    confirmed(false)
+                    confirmed(Change.Unchanged)
                 }
             }
             return
         }
         val dto = server.dto()
         val keeps = ServerKeeps.of(server)
-        val base = compared(link.base.json().dto())
+        val base = link.base.takeIf { it.isNotEmpty() }?.let { compared(it.json().dto()) }
         val mealie = compared(dto)
         val serverLocal = local(dto, local.id, null)
         val localChanged = row.updatedAt != link.localVersion
-        val theirs = RecipePart.entries.filter { mealie.said(it, keeps, Organizer::id) != base.said(it, keeps, Organizer::id) }
+        val theirs = RecipePart.entries.filter {
+            base == null || mealie.said(it, keeps, Organizer::id) != base.said(it, keeps, Organizer::id)
+        }
         val ours =
             if (localChanged) {
                 RecipePart.entries.filter {
-                    local.said(it, keeps, round.organizers::key) !=
-                        base.said(it, keeps, Organizer::id)
+                    base == null || local.said(it, keeps, round.organizers::key) != base.said(it, keeps, Organizer::id)
                 }
             } else {
                 emptyList()
@@ -503,7 +603,7 @@ internal class RecipeSync(private val round: SyncRound) {
         val key = imageKey(dto.image)
         val theirPhoto = key != link.photoVersion
         val ourPhoto = local.photo?.id != link.photoId
-        val serverNewer = (instantOf(dto.updatedAt)?.toEpochMilli() ?: 0L) > row.updatedAt
+        val serverNewer = base == null || (instantOf(dto.updatedAt)?.toEpochMilli() ?: 0L) > row.updatedAt
         var merged: Recipe = local
         for (part in theirs) {
             if (part !in conflicts || serverNewer) merged = merged.with(part, serverLocal)
@@ -525,13 +625,20 @@ internal class RecipeSync(private val round: SyncRound) {
             val current = round.recipes.get(fresh.id) ?: return@transaction
             val taken = if (fresh.userUpdatedAt != row.userUpdatedAt || current != local) merged.withUserFields(current) else merged
             val changed = taken != current
-            if (changed) round.recipes.restore(taken.copy(updatedAt = Instant.ofEpochMilli(now)), fresh.userUpdatedAt)
+            val restored = localChanged && links.restored(local.id, fresh.updatedAt)
+            if (changed) {
+                round.recipes.restore(taken.copy(updatedAt = Instant.ofEpochMilli(now)), fresh.userUpdatedAt)
+                if (restored) links.protectRestored(local.id)
+            }
             val agreed = agreed(taken, server, keeps)
             val photoId = if (takePhoto || !ourPhoto) taken.photo?.id else link.photoId
             val version = if (agreed && photoId == taken.photo?.id) (if (changed) now else fresh.updatedAt) else NOT_AGREED
             links.upsertRecipeLinks(listOf(linkOf(local.id, server, version, key, photoId, link.rating, link.favorite)))
-            beside?.let { round.recipes.add(it) }
-            confirmed(changed || beside != null)
+            beside?.let {
+                val copy = round.recipes.add(it)
+                if (base == null || restored) links.protectRestored(copy)
+            }
+            confirmed(if (changed || beside != null) Change.Updated else Change.Unchanged)
         }
     }
 
@@ -567,7 +674,16 @@ internal class RecipeSync(private val round: SyncRound) {
         val link = links.recipeLink(localId) ?: return
         val row = rows.recipe(localId) ?: return
         val local = round.recipes.get(row.id) ?: return
-        val base = link.base.json()
+        val base = if (link.base.isEmpty()) {
+            val latest = orMissing { readCard(link.mealieId) } ?: return gone(localId, pass)
+            if (!sameVersion(latest.text("updatedAt"), link.serverVersion) || instantOf(link.serverVersion) == null) {
+                merge(localId, latest) {}
+                return
+            }
+            latest
+        } else {
+            link.base.json()
+        }
         val keeps = ServerKeeps.of(base)
         val agreedOn = compared(base.dto())
         val parts =
@@ -759,7 +875,7 @@ internal class RecipeSync(private val round: SyncRound) {
      * Restores a locally deleted recipe. Its cooked and plan links are dropped, so those entries come back from Mealie
      * instead of being deleted there.
      */
-    private suspend fun bringBack(link: MealieRecipeLink, server: JsonObject, confirmed: suspend (Boolean) -> Unit = {}) {
+    private suspend fun bringBack(link: MealieRecipeLink, server: JsonObject, confirmed: suspend (Change) -> Unit = {}) {
         round.transaction {
             bring(link.localId, server)
             for (kind in listOf(MealieKind.Cooked, MealieKind.Plan)) {
@@ -768,7 +884,7 @@ internal class RecipeSync(private val round: SyncRound) {
                     .filter { it.base?.json()?.text("recipeId") == link.mealieId }
                     .forEach { links.deleteLink(kind, it.localId) }
             }
-            confirmed(true)
+            confirmed(Change.Added)
         }
     }
 
@@ -986,6 +1102,7 @@ internal class RecipeSync(private val round: SyncRound) {
     private companion object {
         const val NAME_SEARCH = "name-search:"
         const val PAGE_SIZE = 100
+        const val PARALLEL_CARDS = 4
     }
 }
 
@@ -1003,14 +1120,10 @@ private fun JsonObject.dto(): RecipeDto = MealieJson.decodeFromJsonElement(Recip
 /** Compares as instants, since Mealie formats times differently in listings and recipes. */
 internal fun sameVersion(one: String?, other: String?): Boolean = instantOf(one) == instantOf(other)
 
-/** Source URL for matching: no scheme, "www.", query, fragment or trailing slash. */
-internal fun sourceKey(url: String): String? =
-    url
-        .trim()
-        .lowercase(Locale.ROOT)
-        .substringAfter("://")
-        .removePrefix("www.")
-        .substringBefore('?')
-        .substringBefore('#')
-        .trimEnd('/')
-        .takeIf { it.isNotEmpty() }
+/** Paths, query strings and fragments can all identify different recipes on one site. */
+internal fun sourceKey(url: String): String? {
+    val address = url.trim().substringAfter("://")
+    val host = address.takeWhile { it !in "/?#" }
+    if (host.isEmpty()) return null
+    return host.lowercase(Locale.ROOT).removePrefix("www.") + address.drop(host.length).trimEnd('/')
+}

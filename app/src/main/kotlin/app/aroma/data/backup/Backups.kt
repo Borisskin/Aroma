@@ -9,6 +9,7 @@ import app.aroma.core.model.OrganizerKind
 import app.aroma.core.model.Photo
 import app.aroma.core.model.Recipe
 import app.aroma.core.model.Staple
+import app.aroma.data.AromaError
 import app.aroma.data.ai.AiProvider
 import app.aroma.data.ai.AiSettings
 import app.aroma.data.ai.AiSetup
@@ -81,9 +82,10 @@ class Backups(
             database.withTransaction { replace() }
             onCommitted()
         },
+    mealieScope: () -> String? = { null },
 ) {
     private val dao = database.backup()
-    private val writer = BackupWriter(database, recipes, photos, ::settingsOf, appVersion)
+    private val writer = BackupWriter(database, recipes, photos, ::settingsOf, appVersion, mealieScope)
 
     /**
      * Returns the number of recipes written; [onProgress] gets (done, total). [out] is closed on return, so the
@@ -133,11 +135,11 @@ class Backups(
                             RestoreMode.Replace -> {
                                 var restored = emptySet<String>()
                                 withReplacement({ committedReplacement = backup to restored }) {
-                                    restored = replace(backup, saved)
+                                    restored = replace(backup, saved, open)
                                 }
                                 restored
                             }
-                            RestoreMode.Merge -> database.withTransaction { merge(backup, saved) }
+                            RestoreMode.Merge -> database.withTransaction { merge(backup, saved, open) }
                         }
                     }
                     backup to shown
@@ -169,14 +171,15 @@ class Backups(
     }
 
     /** Returns the ids of restored photos that recipes now show. */
-    private suspend fun replace(backup: ReadBackup, saved: Map<String, Photo>): Set<String> {
+    private suspend fun replace(backup: ReadBackup, saved: Map<String, Photo>, open: () -> InputStream): Set<String> {
         dao.clearContent()
         onReplaced()
         val organizers = organizers(backup.index.organizers, merging = false)
         val shown = mutableSetOf<String>()
-        for ((folder, recipe) in ordered(backup)) {
+        stream(backup, open) { folder, recipe ->
             val photo = saved[folder]?.takeIf { recipe.photo }
             recipes.restore(organizers.file(recipeOf(recipe, photo)), millisOf(recipe.userUpdatedAt) ?: 0L)
+            stageLink(backup, folder, photo)
             dao.upsertCooked(cookedOf(recipe))
             photo?.let { shown += it.id }
         }
@@ -186,15 +189,22 @@ class Backups(
         return shown
     }
 
+    private suspend fun stageLink(backup: ReadBackup, folder: String, photo: Photo?) {
+        database.mealie().protectRestored(backup.recipes.getValue(folder))
+        val restored = backup.links[folder] ?: return
+        if ((restored.link.photoId == null) != (photo == null)) return
+        database.mealie().stageRecipeLink(restored.copy(link = restored.link.copy(photoId = photo?.id)))
+    }
+
     /**
      * Newer content wins; rating and favorite follow the side touched last, lastCooked the latest of both.
      * Returns the ids of restored photos that recipes now show.
      */
-    private suspend fun merge(backup: ReadBackup, saved: Map<String, Photo>): Set<String> {
+    private suspend fun merge(backup: ReadBackup, saved: Map<String, Photo>, open: () -> InputStream): Set<String> {
         val organizers = organizers(backup.index.organizers, merging = true)
         val shown = mutableSetOf<String>()
         val rows = database.recipes()
-        for ((folder, recipe) in ordered(backup)) {
+        stream(backup, open) { folder, recipe ->
             val local = rows.recipe(recipe.id)
             val updatedAt = millisOf(recipe.updatedAt) ?: 0L
             val userUpdatedAt = millisOf(recipe.userUpdatedAt) ?: 0L
@@ -214,6 +224,11 @@ class Backups(
                 val content = organizers.file(recipeOf(recipe, photo))
                 val restored = if (backupTouchedLast) content else content.copy(rating = local.rating, isFavorite = local.favorite)
                 recipes.restore(restored.copy(lastCooked = lastCooked?.let(Instant::ofEpochMilli)), touched)
+                if (local == null) {
+                    stageLink(backup, folder, photo)
+                } else {
+                    database.mealie().protectRestored(recipe.id)
+                }
                 if (photo != null && photo == saved[folder]) shown += photo.id
             } else {
                 if (backupTouchedLast) {
@@ -230,11 +245,15 @@ class Backups(
         return shown
     }
 
-    /** Index order first, then recipes the index does not list. */
-    private fun ordered(backup: ReadBackup): List<Pair<String, BackupRecipe>> {
-        val named = backup.index.recipes.mapNotNull { folder -> backup.recipes[folder]?.let { folder to it } }
-        val rest = backup.recipes.filterKeys { it !in backup.index.recipes }.toList()
-        return named + rest
+    /** Replay inside the transaction. A changed document rolls the entire restore back. */
+    private suspend fun stream(backup: ReadBackup, open: () -> InputStream, apply: suspend (String, BackupRecipe) -> Unit) {
+        val replay = open().use { input ->
+            BackupReader.read(input, limits, onRecipe = { folder, recipe ->
+                if (backup.recipes[folder] != recipe.id) throw AromaError.BackupUnreadable(AromaError.BackupUnreadable.Reason.Damaged)
+                apply(folder, recipe)
+            })
+        }
+        if (!backup.digest.contentEquals(replay.digest)) throw AromaError.BackupUnreadable(AromaError.BackupUnreadable.Reason.Damaged)
     }
 
     private fun cookedOf(recipe: BackupRecipe): List<CookedEntity> =

@@ -30,6 +30,12 @@ interface SyncWords {
 internal val Session.catalogConnectionId: String
     get() = UUID.nameUUIDFromBytes("$serverUrl\n$userId".toByteArray()).toString()
 
+internal val Session.backupScope: String?
+    get() {
+        if (groupId.isNullOrBlank() || userId.isBlank()) return null
+        return UUID.nameUUIDFromBytes("$catalogConnectionId\n$groupId".toByteArray()).toString()
+    }
+
 /** State of one sync run. A [full] run lists all recipes, which is required to treat a missing one as deleted. */
 internal class SyncRound(
     val api: MealieApi,

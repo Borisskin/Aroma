@@ -1,15 +1,21 @@
 package app.aroma.data.sync.mealie
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.RoomWarnings
 import androidx.room.Transaction
 import androidx.room.Upsert
+import app.aroma.data.local.RecipeEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
 
 /*
  * Sync bookkeeping: links between local and Mealie ids, the last agreed state and pending changes.
@@ -18,8 +24,10 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * Links a local recipe to Mealie's, with both sides' state at the last agreement. [base] is Mealie's JSON then, the
- * merge reference; [complete] is false while it is only a listing summary without ingredients and steps.
+ * merge reference. A compact restore leaves [base] empty until the next read. [complete] distinguishes
+ * full local recipes from listing summaries without ingredients and steps.
  */
+@Serializable
 @Entity(
     tableName = "mealie_recipe",
     indices = [Index(value = ["mealieId"], unique = true), Index("photoId")],
@@ -30,13 +38,26 @@ data class MealieRecipeLink(
     val slug: String,
     val serverVersion: String?,
     val localVersion: Long,
-    val base: String,
+    val base: String = "",
     val complete: Boolean,
     val photoVersion: String?,
     val photoId: String?,
     val rating: Double?,
     val favorite: Boolean,
 )
+
+/** A backup can be restored before sign-in. Only a matching full catalog may activate these links. */
+@Serializable
+@Entity(tableName = "mealie_restored_recipe", primaryKeys = ["localId"])
+@Suppress(RoomWarnings.PRIMARY_KEY_FROM_EMBEDDED_IS_DROPPED, RoomWarnings.INDEX_FROM_EMBEDDED_ENTITY_IS_DROPPED)
+data class RestoredRecipeLink(val scope: String, @Embedded val link: MealieRecipeLink)
+
+/** Restoring a row is not an instruction to publish it. A later edit changes its version. */
+@Entity(
+    tableName = "mealie_restored_local",
+    foreignKeys = [ForeignKey(RecipeEntity::class, ["id"], ["localId"], onDelete = ForeignKey.CASCADE)],
+)
+data class RestoredLocal(@PrimaryKey val localId: String, val version: Long)
 
 /** A [MealieRecipeLink] without its base, which is large: enough to tell what changed, or to map ids. */
 data class RecipeLinkState(
@@ -150,6 +171,9 @@ data class MealieSyncPass(
     val createName: String? = null,
     val createSince: Long? = null,
     val deferred: Int = 0,
+    @ColumnInfo(defaultValue = "0") val added: Int = 0,
+    @ColumnInfo(defaultValue = "0") val updated: Int = 0,
+    @ColumnInfo(defaultValue = "0") val unchanged: Int = 0,
 )
 
 @Entity(tableName = "mealie_catalog", primaryKeys = ["passId", "id"])
@@ -209,6 +233,7 @@ abstract class MealieDao {
     @Query(
         "SELECT recipe.id AS id FROM recipe LEFT JOIN mealie_recipe AS link ON link.localId = recipe.id " +
             "WHERE (:after IS NULL OR recipe.id > :after) " +
+            "AND NOT EXISTS (SELECT 1 FROM mealie_restored_local h WHERE h.localId = recipe.id AND h.version = recipe.updatedAt) " +
             "AND (link.localId IS NULL OR recipe.updatedAt != link.localVersion OR recipe.photoId IS NOT link.photoId) " +
             "UNION ALL SELECT link.localId AS id FROM mealie_recipe AS link " +
             "WHERE (:after IS NULL OR link.localId > :after) AND NOT EXISTS (SELECT 1 FROM recipe WHERE recipe.id = link.localId) " +
@@ -226,6 +251,37 @@ abstract class MealieDao {
     abstract suspend fun upsertRecipeLinks(links: List<MealieRecipeLink>)
 
     @Upsert
+    abstract suspend fun stageRecipeLink(restored: RestoredRecipeLink)
+
+    @Query("INSERT OR REPLACE INTO mealie_restored_local (localId, version) SELECT id, updatedAt FROM recipe WHERE id = :id")
+    abstract suspend fun protectRestored(id: String)
+
+    @Query("SELECT EXISTS (SELECT 1 FROM mealie_restored_local WHERE localId = :id AND version = :version)")
+    abstract suspend fun restored(id: String, version: Long): Boolean
+
+    @Query(
+        "DELETE FROM mealie_recipe WHERE localVersion = -1 AND localId IN " +
+            "(SELECT h.localId FROM mealie_restored_local h JOIN recipe r ON h.localId = r.id WHERE h.version = r.updatedAt)",
+    )
+    abstract suspend fun unbindUnconfirmed()
+
+    @Query("SELECT * FROM mealie_restored_recipe WHERE localId = :localId")
+    abstract suspend fun stagedRecipeLink(localId: String): RestoredRecipeLink?
+
+    @Query(
+        "INSERT OR IGNORE INTO mealie_recipe " +
+            "(localId, mealieId, slug, serverVersion, localVersion, base, complete, photoVersion, photoId, rating, favorite) " +
+            "SELECT r.localId, r.mealieId, r.slug, r.serverVersion, r.localVersion, r.base, r.complete, " +
+            "r.photoVersion, r.photoId, r.rating, r.favorite FROM mealie_restored_recipe r " +
+            "JOIN recipe ON recipe.id = r.localId JOIN mealie_catalog c ON c.id = r.mealieId " +
+            "WHERE c.passId = :passId AND r.scope = :scope AND r.localVersion != -1",
+    )
+    abstract suspend fun activateRecipeLinks(passId: String, scope: String)
+
+    @Query("DELETE FROM mealie_restored_recipe")
+    abstract suspend fun clearStagedRecipeLinks()
+
+    @Upsert
     abstract suspend fun upsertLinks(links: List<MealieLink>)
 
     @Upsert
@@ -241,6 +297,12 @@ abstract class MealieDao {
     @Query("SELECT localId, mealieId, serverVersion, localVersion, complete, photoVersion, photoId, rating, favorite FROM mealie_recipe")
     abstract suspend fun recipeLinks(): List<RecipeLinkState>
 
+    @Query(
+        "SELECT localId, mealieId, serverVersion, localVersion, complete, photoVersion, photoId, rating, favorite " +
+            "FROM mealie_recipe WHERE mealieId IN (:ids)",
+    )
+    abstract suspend fun recipeLinksFor(ids: List<String>): List<RecipeLinkState>
+
     @Query("SELECT * FROM mealie_link WHERE kind = :kind")
     abstract suspend fun links(kind: MealieKind): List<MealieLink>
 
@@ -249,6 +311,12 @@ abstract class MealieDao {
 
     @Query("SELECT * FROM mealie_recipe WHERE localId = :localId")
     abstract suspend fun recipeLink(localId: String): MealieRecipeLink?
+
+    @Query(
+        "SELECT localId, mealieId, slug, serverVersion, localVersion, '' AS base, complete, photoVersion, photoId, rating, favorite " +
+            "FROM mealie_recipe WHERE localId = :localId",
+    )
+    abstract suspend fun backupLink(localId: String): MealieRecipeLink?
 
     @Query("SELECT * FROM mealie_recipe WHERE mealieId = :mealieId")
     abstract suspend fun recipeLinkOf(mealieId: String): MealieRecipeLink?
@@ -307,6 +375,7 @@ abstract class MealieDao {
         clearSyncPass()
         clearCatalog()
         clearRecipeLinks()
+        clearStagedRecipeLinks()
         clearLinks()
         clearItemLinks()
         clearQueue()

@@ -90,7 +90,7 @@ import app.aroma.ui.theme.tabular
 data class MealieActions(
     val onBack: () -> Unit = {},
     val onAddressChange: (String) -> Unit = {},
-    val onFind: () -> Unit = {},
+    val onFind: (String?) -> Unit = {},
     val onChangeServer: () -> Unit = {},
     val onUsernameChange: (String) -> Unit = {},
     val onToggleToken: () -> Unit = {},
@@ -112,12 +112,14 @@ fun MealieScreen(state: MealieUiState, actions: MealieActions, modifier: Modifie
     val needsSignIn = pause == SyncPause.Authentication || pause == SyncPause.ScopeChanged ||
         (status.progress == null && status.failure == SyncFailure.SignedOut)
     var signingInAgain by rememberSaveable(account?.address, account?.user) { mutableStateOf(false) }
-    LaunchedEffect(needsSignIn) {
-        if (!needsSignIn) signingInAgain = false
+    var moving by rememberSaveable(account?.address) { mutableStateOf(false) }
+    LaunchedEffect(state.working) {
+        if (!state.working && state.error == null && state.address.isEmpty()) signingInAgain = false
     }
-    val showingSignIn = needsSignIn && signingInAgain
+    val showingSignIn = account != null && signingInAgain
     val closeSignIn = {
         signingInAgain = false
+        moving = false
         actions.onChangeServer()
     }
     BackHandler(enabled = showingSignIn, onBack = closeSignIn)
@@ -128,7 +130,7 @@ fun MealieScreen(state: MealieUiState, actions: MealieActions, modifier: Modifie
     ) {
         Column(Modifier.padding(horizontal = PageMargin)) {
             if (account == null || showingSignIn) {
-                ConnectForm(state, actions)
+                ConnectForm(state, actions, if (moving) account?.address else null)
             } else {
                 Connected(
                     account = account,
@@ -136,10 +138,17 @@ fun MealieScreen(state: MealieUiState, actions: MealieActions, modifier: Modifie
                     actions = actions,
                     onSignInAgain = if (needsSignIn) {
                         {
+                            moving = false
                             actions.onAddressChange(account.address)
                             signingInAgain = true
                         }
                     } else null,
+                    onChangeAddress = {
+                        moving = true
+                        actions.onChangeServer()
+                        actions.onAddressChange(account.address)
+                        signingInAgain = true
+                    },
                     onDisconnect = { disconnecting = true },
                 )
             }
@@ -151,8 +160,9 @@ fun MealieScreen(state: MealieUiState, actions: MealieActions, modifier: Modifie
 }
 
 @Composable
-private fun ColumnScope.ConnectForm(state: MealieUiState, actions: MealieActions) {
-    if (state.status.account == null) Note(stringResource(R.string.mealie_intro))
+private fun ColumnScope.ConnectForm(state: MealieUiState, actions: MealieActions, movingFrom: String?) {
+    if (movingFrom != null) Note(stringResource(R.string.mealie_move_note))
+    else if (state.status.account == null) Note(stringResource(R.string.mealie_intro))
     val server = state.server
     if (server == null) {
         LabeledTextField(
@@ -163,12 +173,12 @@ private fun ColumnScope.ConnectForm(state: MealieUiState, actions: MealieActions
             isError = state.error != null,
             modifier = Modifier.padding(top = SectionGap),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
-            keyboardActions = KeyboardActions(onGo = { actions.onFind() }),
+            keyboardActions = KeyboardActions(onGo = { actions.onFind(movingFrom) }),
         )
         state.error?.let { ErrorNote(it, Modifier.padding(top = Space.s16)) }
         PrimaryButton(
             text = stringResource(R.string.mealie_find),
-            onClick = actions.onFind,
+            onClick = { actions.onFind(movingFrom) },
             enabled = state.address.isNotBlank(),
             loading = state.working,
             modifier = Modifier.fillMaxWidth().padding(top = Space.s24),
@@ -266,6 +276,7 @@ private fun ColumnScope.Connected(
     state: MealieUiState,
     actions: MealieActions,
     onSignInAgain: (() -> Unit)?,
+    onChangeAddress: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
     val status = state.status
@@ -335,6 +346,8 @@ private fun ColumnScope.Connected(
         )
     }
     TonalBox(Modifier.padding(top = SectionGap), contentPadding = PaddingValues()) {
+        SettingsRow(title = stringResource(R.string.mealie_move), onClick = onChangeAddress)
+        Separator()
         SettingsRow(
             title = stringResource(R.string.mealie_disconnect),
             onClick = onDisconnect,
@@ -364,7 +377,11 @@ private fun ProgressRows(progress: SyncProgress) {
             val counters = listOf(
                 R.plurals.mealie_sync_listed to progress.listed,
                 R.plurals.mealie_sync_processed to progress.processed,
-                R.plurals.mealie_sync_saved to progress.saved,
+                R.plurals.mealie_sync_added to progress.added,
+                R.plurals.mealie_sync_updated to progress.updated,
+                R.plurals.mealie_sync_unchanged to progress.unchanged,
+                // Older checkpoints only recorded the total number saved.
+                R.plurals.mealie_sync_saved to progress.saved.takeIf { it > progress.added + progress.updated },
                 R.plurals.mealie_sync_deferred to progress.deferred,
                 R.plurals.mealie_sync_estimated to progress.estimated,
             )

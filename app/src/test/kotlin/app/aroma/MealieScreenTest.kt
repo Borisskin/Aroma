@@ -61,8 +61,10 @@ class MealieScreenTest {
             "Paused manually",
             "Download recipes",
             "8 recipes found",
-            "3 recipes processed",
-            "1 recipe saved",
+            "3 recipes checked",
+            "1 recipe added",
+            "1 recipe updated",
+            "1 recipe unchanged",
             "About 10 recipes in total",
         )) {
             compose.onNodeWithWords(label).performScrollTo().assertIsDisplayed()
@@ -93,6 +95,20 @@ class MealieScreenTest {
         show(null, MealieActions(), work)
 
         compose.onNodeWithWords("Android stopped background work because it reached its time limit.").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun changeAddressKeepsTheCurrentAccountUntilSignIn() {
+        var address = ""
+        var disconnected = false
+        show(SyncPause.Manual, MealieActions(onAddressChange = { address = it }, onDisconnect = { disconnected = true }))
+        compose.onNodeWithWords("Change server address").performScrollTo().performClick()
+        compose.onNodeWithWords("Sign in to the same Mealie account and group at the new address to keep your sync progress.")
+            .performScrollTo().assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(account.address, address)
+            assertEquals(false, disconnected)
+        }
     }
 
     @Test
@@ -169,7 +185,7 @@ class MealieScreenTest {
         compose.mainClock.autoAdvance = true
 
         compose.runOnIdle { progress.value = progress.value.copy(phase = SyncPhase.Incoming, listed = 12, processed = 1) }
-        for (label in listOf("Download recipes", "12 recipes found", "1 recipe processed")) {
+        for (label in listOf("Download recipes", "12 recipes found", "1 recipe checked")) {
             compose.onNodeWithWords(label).performScrollTo().assertIsDisplayed()
         }
         compose.onNodeWithWords("Read recipe catalog", useUnmergedTree = true).assertDoesNotExist()
@@ -212,7 +228,7 @@ class MealieScreenTest {
     }
 
     private fun progress(pause: SyncPause? = null) =
-        SyncProgress(SyncPhase.Incoming, listed = 8, processed = 3, saved = 1, estimated = 10, pause = pause)
+        SyncProgress(SyncPhase.Incoming, listed = 8, processed = 3, saved = 2, estimated = 10, pause = pause, added = 1, updated = 1, unchanged = 1)
 
     private fun stoppedWork(reason: Int) = WorkInfo(UUID.randomUUID(), WorkInfo.State.CANCELLED, emptySet(), stopReason = reason)
 

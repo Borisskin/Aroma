@@ -45,6 +45,7 @@ import app.aroma.data.sync.mealie.MealieConnection
 import app.aroma.data.sync.mealie.MealieImports
 import app.aroma.data.sync.mealie.MealieLegacyImport
 import app.aroma.data.sync.mealie.MealieSync
+import app.aroma.data.sync.mealie.backupScope
 import app.aroma.data.sync.mealie.SessionStore
 import app.aroma.data.sync.mealie.SyncWords
 import app.aroma.data.update.Updates
@@ -215,6 +216,7 @@ class AppContainer(
             clock,
             onReplaced = database.mealie()::forgetAll,
             withReplacement = mealieSync::withReplacement,
+            mealieScope = { mealieConnection.session.value?.backupScope },
         )
     val autoBackups = AutoBackups(appContext, dataStore, database, backups, backupLog)
     val documents: Documents = ContentDocuments(appContext.contentResolver)

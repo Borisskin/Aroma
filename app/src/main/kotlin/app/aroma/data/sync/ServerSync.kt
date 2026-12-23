@@ -9,6 +9,8 @@ data class FoundServer(
     val version: String,
     val passwordSignIn: Boolean,
     val inTheClear: Boolean = false,
+    /** Explicit address change from a connected account. Ordinary sign-in cannot switch servers. */
+    val movingFrom: String? = null,
 )
 
 data class SyncAccount(val address: String, val user: String, val version: String)
@@ -45,6 +47,9 @@ data class SyncProgress(
     val pause: SyncPause? = null,
     val stopReason: SyncStopReason? = null,
     val deferred: Int = 0,
+    val added: Int = 0,
+    val updated: Int = 0,
+    val unchanged: Int = 0,
 )
 
 /** Sync state as the settings show it. */

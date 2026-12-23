@@ -134,7 +134,10 @@ class MealieSync(
                     ?: matches.firstOrNull { it.state == WorkInfo.State.CANCELLED }
             }
             val progress = active?.let {
-                SyncProgress(it.syncPhase, it.listed, it.processed, it.saved, it.estimated, it.syncPause, deferred = it.deferred)
+                SyncProgress(
+                    it.syncPhase, it.listed, it.processed, it.saved, it.estimated, it.syncPause,
+                    deferred = it.deferred, added = it.added, updated = it.updated, unchanged = it.unchanged,
+                )
                     .withPortionWork(portion, online = online)
             }
             val pause = progress?.pause
@@ -176,12 +179,18 @@ class MealieSync(
 
     override suspend fun connect(server: FoundServer, username: String, password: String) = running.withLock {
         val previous = connection.session.value?.syncId
-        connected(connection.signIn(server, username, password), previous)
+        connected(connection.signIn(server, username, password, knownRecipe(server)), previous)
     }
 
     override suspend fun connectWithToken(server: FoundServer, token: String) = running.withLock {
         val previous = connection.session.value?.syncId
-        connected(connection.signInWithToken(server, token), previous)
+        connected(connection.signInWithToken(server, token, knownRecipe(server)), previous)
+    }
+
+    private suspend fun knownRecipe(server: FoundServer): String? {
+        if (server.movingFrom == null || server.movingFrom == server.address) return null
+        return links.recipeLinksAfter(null, 1).firstOrNull()?.mealieId
+            ?: links.syncPass()?.let { links.catalogAfter(it.id, null, 1).firstOrNull()?.id }
     }
 
     /** Starts an immediate full run to merge local data with Mealie's. */
@@ -190,7 +199,7 @@ class MealieSync(
         if (previous != session.syncId) {
             dataStore.edit { prefs -> listOf(Keys.lastSync, Keys.lastFull, Keys.failure).forEach { prefs.remove(it) } }
         }
-        attempt { request(full = true, manual = true, signedIn = true) }
+        attempt { request(full = true, signedIn = true) }
         attempt { schedule(session.syncId) }
     }
 
@@ -811,7 +820,8 @@ class MealieSync(
                 UNION ALL SELECT id, 'Cooked', cookedAt FROM cooked WHERE recipeId IN (SELECT localId FROM mealie_recipe)
             )
             SELECT 'Outgoing' FROM recipe r LEFT JOIN mealie_recipe l ON l.localId = r.id
-                WHERE l.localId IS NULL OR r.updatedAt != l.localVersion OR r.photoId IS NOT l.photoId
+                WHERE (l.localId IS NULL OR r.updatedAt != l.localVersion OR r.photoId IS NOT l.photoId)
+                AND NOT EXISTS (SELECT 1 FROM mealie_restored_local h WHERE h.localId = r.id AND h.version = r.updatedAt)
             UNION SELECT 'Outgoing' FROM mealie_recipe WHERE localId NOT IN (SELECT id FROM recipe)
             UNION SELECT 'Ratings' FROM recipe r JOIN mealie_recipe l ON l.localId = r.id
                 WHERE r.rating IS NOT l.rating OR r.favorite != l.favorite
