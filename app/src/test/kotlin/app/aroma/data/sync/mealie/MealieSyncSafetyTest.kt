@@ -12,13 +12,14 @@ import app.aroma.core.model.PhotoSize
 import app.aroma.core.model.Recipe
 import app.aroma.core.model.RecipeQuery
 import app.aroma.core.model.Step
-import app.aroma.data.local.RecipeEntity
 import app.aroma.data.sync.AfterDisconnect
 import app.aroma.data.sync.ServerSync
 import app.aroma.data.sync.SyncPause
 import app.aroma.data.sync.SyncPhase
 import app.aroma.testing.FakeMealie
 import app.aroma.testing.SteppingClock
+import java.io.ByteArrayOutputStream
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -47,8 +48,6 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
-import java.io.ByteArrayOutputStream
-import java.time.Instant
 
 /** Interrupted runs, conflicts and reconnects lose and duplicate nothing, and idle runs write nothing. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -289,7 +288,7 @@ class MealieSyncSafetyTest(private val version: FakeMealie.Version) {
         val cookedAt = Instant.parse("2025-01-02T12:00:00Z")
         recipes.rate(ratedLocal, 5)
         recipes.setFavorite(favoriteLocal, true)
-        recipes.cooked(cookedLocal, cookedAt)
+        phone.data.database.recipes().cook(app.aroma.data.local.CookedEntity(java.util.UUID.randomUUID().toString(), cookedLocal, cookedAt.toEpochMilli()), cookedAt.toEpochMilli())
         for (id in listOf(rated, favorite, cooked, unchanged)) mealie.removeRecipe(id)
 
         assertEquals(MealieSync.Outcome.Done, phone.run())
@@ -437,26 +436,10 @@ class MealieSyncSafetyTest(private val version: FakeMealie.Version) {
             val database = phone.data.database
             database.withTransaction {
                 server.forEachIndexed { index, (id, updatedAt) ->
-                    database.recipes().upsert(
-                        RecipeEntity(
-                            id = id,
-                            name = "Recipe ${index + 1}",
-                            description = "",
-                            photoId = null,
-                            servings = 0.0,
-                            yieldText = null,
-                            prepTime = null,
-                            cookTime = null,
-                            totalTime = null,
-                            readyMinutes = null,
-                            rating = null,
-                            favorite = false,
-                            lastCooked = null,
-                            sourceUrl = null,
-                            createdAt = index.toLong(),
-                            updatedAt = index.toLong(),
-                            userUpdatedAt = index.toLong(),
-                        ),
+                    val time = Instant.ofEpochMilli(index.toLong())
+                    phone.data.recipes.write(
+                        app.aroma.core.model.Recipe(id = id, name = "Recipe ${index + 1}", createdAt = time, updatedAt = time),
+                        index.toLong(),
                     )
                 }
                 database.mealie().upsertRecipeLinks(
@@ -736,7 +719,7 @@ class MealieSyncSafetyTest(private val version: FakeMealie.Version) {
             val contentVersion = rows.recipe(localId)!!.updatedAt
             recipes.rate(localId, stars)
             recipes.setFavorite(localId, favorite)
-            recipes.cooked(localId, cooked)
+            phone.data.database.recipes().cook(app.aroma.data.local.CookedEntity(java.util.UUID.randomUUID().toString(), localId, cooked.toEpochMilli()), cooked.toEpochMilli())
             val edited = rows.recipe(localId)!!
             assertEquals(contentVersion, edited.updatedAt)
             card.release()
@@ -780,7 +763,7 @@ class MealieSyncSafetyTest(private val version: FakeMealie.Version) {
     fun `a new item a run could not send is made by the next one, not lost`() {
         val list = runBlocking { phone.data.shopping.createList("Wocheneinkauf") }
         phone.run()
-        runBlocking { phone.data.shopping.add(list, "Eier") }
+        runBlocking { phone.data.shopping.add(list, listOf("Eier")) }
         mealie.fail(ITEMS, SERVICE_UNAVAILABLE)
 
         assertEquals(MealieSync.Outcome.TryAgain, phone.run(full = false))

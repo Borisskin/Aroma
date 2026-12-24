@@ -24,7 +24,6 @@ import app.aroma.core.model.Recipe
 import app.aroma.core.model.RecipeNote
 import app.aroma.testing.ScreenTest
 import app.aroma.testing.TestApp
-import app.aroma.ui.navigation.LaunchRequest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -88,7 +87,7 @@ class RecipeNotesTest {
 
     private fun withRecipe(recipeId: String, fontScale: Float, check: (ActivityScenario<MainActivity>) -> Unit) {
         RuntimeEnvironment.setFontScale(fontScale)
-        ActivityScenario.launch<MainActivity>(LaunchRequest.Recipe(recipeId).intent(screen.app)).use { activity ->
+        ActivityScenario.launch<MainActivity>(LaunchRequest.Recipe(recipeId).intent(RuntimeEnvironment.getApplication())).use { activity ->
             scrollToNotes()
             check(activity)
         }
@@ -141,7 +140,7 @@ class RecipeNotesTest {
         return layouts.single()
     }
 
-    private fun TextLayoutResult.visibleText() = layoutInput.text.text.take(getLineEnd(lineCount - 1, visibleEnd = true)).asRead()
+    private fun TextLayoutResult.visibleText() = layoutInput.text.text.take(getLineEnd(lineCount - 1, visibleEnd = true)).filterNot { it == '\u200B' || it == '\u2060' }
 
     private fun assertClipboard(activity: ActivityScenario<MainActivity>, text: String) {
         activity.onActivity {

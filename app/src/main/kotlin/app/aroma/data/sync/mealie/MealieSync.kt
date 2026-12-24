@@ -675,14 +675,14 @@ class MealieSync(
             "stage=$stage http=$http error=${original?.javaClass?.simpleName}$stop")
     }
 
-    private suspend fun hasLocalWork(): Boolean = database.recipes().ids(DirtyKinds).isNotEmpty()
+    private suspend fun hasLocalWork(): Boolean = database.recipes().findIds(DirtyKinds).isNotEmpty()
 
     private suspend fun selectPhase(pass: MealieSyncPass): MealieSyncPass? {
         if (!pass.localOnly) return pass
         val current = pass.syncPhase
         if (current == SyncPhase.Organizers && (pass.page > 1 || pass.position != null)) return pass
         val phase = if (pass.createLocalId != null) SyncPhase.Outgoing else {
-            database.recipes().ids(DirtyKinds).mapNotNull { kind ->
+            database.recipes().findIds(DirtyKinds).mapNotNull { kind ->
                 when (kind) {
                     "Category", "Tag", "Tool" -> SyncPhase.Organizers
                     "Outgoing" -> SyncPhase.Outgoing

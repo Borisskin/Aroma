@@ -8,7 +8,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import app.aroma.core.model.Recipe
 import app.aroma.core.model.RecipeQuery
 import app.aroma.data.importer.ImportRequest
-import app.aroma.data.importer.ImportStep
+import app.aroma.data.sync.ImportStep
 import app.aroma.data.sync.ServerSync
 import app.aroma.data.sync.SyncPhase
 import app.aroma.testing.FakeMealie
@@ -72,15 +72,13 @@ class MealieImportsTest(private val version: FakeMealie.Version) {
         request: ImportRequest,
         id: String = UUID.randomUUID().toString(),
         steps: MutableList<ImportStep> = mutableListOf(),
-        aiAtServer: Boolean = false,
-    ): Recipe = runBlocking { importing(request, id, steps, aiAtServer) }
+    ): Recipe = runBlocking { importing(request, id, steps) }
 
     private suspend fun importing(
         request: ImportRequest,
         id: String = UUID.randomUUID().toString(),
         steps: MutableList<ImportStep> = mutableListOf(),
-        aiAtServer: Boolean = false,
-    ): Recipe = phone.data.importer(server = phone.imports, aiAtServer = aiAtServer).import(id, request) { steps += it }
+    ): Recipe = phone.data.importer(server = phone.imports).import(id, request) { steps += it }
 
     private fun phoneNames(): List<String> =
         runBlocking {

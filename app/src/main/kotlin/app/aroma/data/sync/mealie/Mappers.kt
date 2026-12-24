@@ -6,8 +6,7 @@ import app.aroma.core.model.FilingCondition
 import app.aroma.core.model.Ingredient
 import app.aroma.core.model.IngredientFood
 import app.aroma.core.model.IngredientUnit
-import app.aroma.core.model.LinkedRecipe
-import app.aroma.core.model.MealType
+import app.aroma.core.model.Meal
 import app.aroma.core.model.NutritionKind
 import app.aroma.core.model.NutritionValue
 import app.aroma.core.model.Organizer
@@ -145,7 +144,7 @@ internal fun IngredientDto.toIngredient(): Ingredient {
                 note?.takeIf { it.isNotBlank() } ?: display?.takeIf { it.isNotBlank() }
                     ?: originalText.orEmpty()
             },
-        linkedRecipe = referencedRecipe?.name?.takeIf { it.isNotBlank() }?.let(::LinkedRecipe),
+        linkedRecipe = referencedRecipe?.name?.takeIf { it.isNotBlank() },
     )
 }
 
@@ -171,27 +170,27 @@ private fun nutritionOf(json: JsonObject): List<NutritionValue> =
         json.text(kind.schemaName)?.takeIf { it.isNotBlank() }?.let { NutritionValue(kind, it.trim()) }
     }
 
-internal fun mealTypeOf(value: String?): MealType =
+internal fun mealTypeOf(value: String?): Meal =
     when (value) {
-        "breakfast" -> MealType.Breakfast
-        "lunch" -> MealType.Lunch
-        "side" -> MealType.Side
-        "snack" -> MealType.Snack
-        "drink" -> MealType.Drink
-        "dessert" -> MealType.Dessert
-        else -> MealType.Dinner
+        "breakfast" -> Meal.Breakfast
+        "lunch" -> Meal.Lunch
+        "side" -> Meal.Side
+        "snack" -> Meal.Snack
+        "drink" -> Meal.Drink
+        "dessert" -> Meal.Dessert
+        else -> Meal.Dinner
     }
 
-internal val MealType.mealieName: String
+internal val Meal.mealieName: String
     get() =
         when (this) {
-            MealType.Breakfast -> "breakfast"
-            MealType.Lunch -> "lunch"
-            MealType.Dinner -> "dinner"
-            MealType.Side -> "side"
-            MealType.Snack -> "snack"
-            MealType.Drink -> "drink"
-            MealType.Dessert -> "dessert"
+            Meal.Breakfast -> "breakfast"
+            Meal.Lunch -> "lunch"
+            Meal.Dinner -> "dinner"
+            Meal.Side -> "side"
+            Meal.Snack -> "snack"
+            Meal.Drink -> "drink"
+            Meal.Dessert -> "dessert"
         }
 
 /** One parsed part of a cookbook filter; [joinedBy] links it to the previous part. */

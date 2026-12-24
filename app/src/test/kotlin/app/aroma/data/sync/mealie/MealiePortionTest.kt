@@ -83,6 +83,40 @@ class MealiePortionTest {
     }
 
     @Test
+    fun `new cards commit only the prefix before a failed download`() = withPhone { phone, mealie ->
+        val links = phone.data.database.mealie()
+        val pass = MealieSyncPass(
+            id = "prefix",
+            connectionId = phone.connection.session.value!!.let { it.connectionId ?: it.catalogConnectionId },
+            full = true,
+            phase = SyncPhase.Incoming.name,
+            ratingsJson = "{}",
+        )
+        links.saveSyncPass(pass)
+        val ids = (1..4).map(::orderedId)
+        links.upsertCatalog(ids.map { id ->
+            mealie.addRecipe(id, id = id)
+            MealieCatalogEntry(pass.id, id, MealieJson.encodeToString(RecipeSummaryDto(id = id, slug = id)))
+        })
+        mealie.fail("$RECIPES/${ids[2]}", 403, method = "GET", once = true)
+        phone.portion(pass)
+        assertEquals(ids.take(2), links.recipeLinks().map { it.mealieId }.sorted())
+        assertEquals(ids[1], links.syncPass()!!.position)
+        assertEquals(2, links.syncPass()!!.added)
+    }
+
+    @Test
+    fun `a large ratings response stays out of the checkpoint`() = withPhone { phone, mealie ->
+        repeat(24000) { mealie.rate(orderedId(it), 4.0, true) }
+        val id = mealie.addRecipe("Soup")
+        mealie.rate(id, 5.0, false)
+        assertEquals(MealieSync.Outcome.Done, phone.sync.run(full = true))
+        val links = phone.data.database.mealie()
+        assertNull(links.syncPass()!!.ratingsJson)
+        assertEquals(5.0, phone.data.recipes.get(links.recipeLinkOf(id)!!.localId)!!.rating)
+    }
+
+    @Test
     fun `the next pass distinguishes existing edited and new recipes`() = withPhone { phone, mealie ->
         val edited = mealie.addRecipe("Soup")
         mealie.addRecipe("Toast")

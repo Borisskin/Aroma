@@ -12,7 +12,7 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
-import app.aroma.core.model.MealType
+import app.aroma.core.model.Meal
 import app.aroma.core.model.OrganizerKind
 import app.aroma.data.sync.ServerSync
 import app.aroma.data.sync.SyncPause
@@ -185,7 +185,7 @@ class MealieSchedulingTest {
 
                     if (SyncPhase.Shopping in expected) phone.data.shopping.createList("Market")
                     if (SyncPhase.Plan in expected) {
-                        phone.data.mealPlans.add(LocalDate.now(clock), MealType.Dinner, null, title = "Leftovers")
+                        phone.data.mealPlans.add(LocalDate.now(clock), Meal.Dinner, null, title = "Leftovers")
                     }
                     if (SyncPhase.Outgoing in expected) {
                         val recipe = checkNotNull(phone.data.recipes.get(localId))

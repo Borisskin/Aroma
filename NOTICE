@@ -18,3 +18,5 @@ and Aroma Sans. Their Cyrillic sources are also licensed under the SIL Open Font
   app/src/main/assets/licenses/OFL-GolosText.txt.
 
 The libraries Aroma is built with are listed, with their licences, in the app under Settings > Open source licenses.
+Two of these licences ship as text: app/src/main/assets/licenses/MIT-jsoup.txt for jsoup and
+app/src/main/assets/licenses/BSD-ProtocolBuffers.txt for Protocol Buffers.

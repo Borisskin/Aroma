@@ -130,7 +130,7 @@ class MealieSyncTest(private val version: FakeMealie.Version) {
             )
             phone.data.recipes.add(Recipe(id = "", name = "Kuchen"))
             val list = phone.data.shopping.createList("Wocheneinkauf")
-            phone.data.shopping.add(list, "Brot")
+            phone.data.shopping.add(list, listOf("Brot"))
         }
 
         assertEquals(MealieSync.Outcome.Done, phone.run())

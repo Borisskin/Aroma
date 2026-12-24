@@ -5,7 +5,6 @@ import app.aroma.data.AromaError
 import app.aroma.data.local.OrganizerEntity
 import app.aroma.data.local.nameKey
 import app.aroma.data.repository.mergeOrganizers
-import app.aroma.data.repository.reindex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -300,7 +299,7 @@ internal class OrganizerSync(
             }
             val renamed = entity.copy(name = organizer.name.trim(), key = key, updatedAt = now)
             dao.update(renamed)
-            round.database.reindex(dao.recipeIds(entity.id))
+            round.rows.reindex(dao.recipeIds(entity.id))
             round.links.upsertLinks(listOf(MealieLink(kind, entity.id, organizer.id, now, organizer.json.toString())))
             true
         }
@@ -319,7 +318,7 @@ internal class OrganizerSync(
             if (entity != null && entity.updatedAt == link.localVersion) {
                 val filed = dao.recipeIds(entity.id)
                 dao.delete(entity.id)
-                round.database.reindex(filed)
+                round.rows.reindex(filed)
             }
             round.links.deleteLink(kind, link.localId)
         }

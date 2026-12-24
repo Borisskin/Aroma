@@ -6,7 +6,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import app.aroma.core.model.CookbookRule
 import app.aroma.core.model.FilingCondition
-import app.aroma.core.model.MealType
+import app.aroma.core.model.Meal
 import app.aroma.core.model.OrganizerKind
 import app.aroma.core.model.RecipeQuery
 import app.aroma.data.local.AromaDatabase
@@ -125,7 +125,7 @@ class MealieLegacyImportTest {
             )
 
             // The cookbook keeps its rule, now on local categories.
-            val book = CookbookRepository(database, recipes, clock).cookbooks().first().single()
+            val book = database.cookbooks().all().single()
             val soups =
                 OrganizerRepository(database, clock)
                     .organizers()
@@ -138,7 +138,7 @@ class MealieLegacyImportTest {
 
             // Plan, lists with aisles and items, filings and pending changes all carry over.
             val planned = MealPlanRepository(database, recipes, clock).read(MONDAY, 7)
-            assertEquals(listOf(Triple(MONDAY, MealType.Dinner, soupId)), planned.map { Triple(it.date, it.type, it.recipe?.id) })
+            assertEquals(listOf(Triple(MONDAY, Meal.Dinner, soupId)), planned.map { Triple(it.date, it.meal, it.recipe?.id) })
             val shopping = ShoppingRepository(database, { "Einkaufsliste" }, { emptyList() }, clock)
             val listId = checkNotNull(result.lists["l-weekly"])
             val list = checkNotNull(shopping.list(listId).first())

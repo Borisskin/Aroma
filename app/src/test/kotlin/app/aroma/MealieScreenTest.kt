@@ -161,7 +161,7 @@ class MealieScreenTest {
     fun runningSyncShowsCountersOnlyAsTheyBecomePositive() {
         val progress = mutableStateOf(SyncProgress(SyncPhase.Catalog, listed = 0, processed = 0, saved = 0, estimated = 0))
         compose.setContent {
-            AromaTheme {
+            AromaTheme(darkTheme = false) {
                 MealieScreen(MealieUiState(status = SyncStatus(account = account, running = true, progress = progress.value)), MealieActions())
             }
         }
@@ -206,7 +206,7 @@ class MealieScreenTest {
     fun longPhaseAndCounterWrap() {
         val progress = mutableStateOf(SyncProgress(SyncPhase.Organizers, listed = 0, processed = 0, saved = 0, estimated = Int.MAX_VALUE - 1))
         compose.setContent {
-            AromaTheme {
+            AromaTheme(darkTheme = false) {
                 val state = MealieUiState(status = SyncStatus(account = account, running = true, progress = progress.value))
                 MealieScreen(state, MealieActions())
             }
@@ -244,6 +244,6 @@ class MealieScreenTest {
     private fun show(pause: SyncPause?, actions: MealieActions, work: WorkInfo? = null) {
         val progress = progress(pause).withPortionWork(work)
         val state = MealieUiState(status = SyncStatus(account = account, lastSynced = lastSynced, progress = progress))
-        compose.setContent { AromaTheme { MealieScreen(state, actions) } }
+        compose.setContent { AromaTheme(darkTheme = false) { MealieScreen(state, actions) } }
     }
 }

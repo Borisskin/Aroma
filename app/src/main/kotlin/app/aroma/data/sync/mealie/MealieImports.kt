@@ -13,14 +13,14 @@ import app.aroma.data.JsonMediaType
 import app.aroma.data.ai.AiRecipe
 import app.aroma.data.ai.AiRequest
 import app.aroma.data.ai.RecipeAi
-import app.aroma.data.importer.ImportStep
+import app.aroma.data.sync.ImportStep
 import app.aroma.data.local.AromaDatabase
 import app.aroma.data.local.nameKey
 import app.aroma.data.mayStillFinish
 import app.aroma.data.photo.PhotoStore
 import app.aroma.data.repository.RecipeRepository
 import app.aroma.data.sync.ServerImports
-import app.aroma.data.sync.ServerReading
+import app.aroma.data.ai.ServerReading
 import app.aroma.data.sync.ServerSource
 import app.aroma.data.toAromaError
 import kotlinx.coroutines.CancellationException
@@ -122,7 +122,7 @@ class MealieImports(
         // An untranslated rework keeps the recipe's name, which identifies the draft.
         val name = request.recipe?.name?.takeIf { request.language == null }
         val claim = claim(UUID.randomUUID().toString(), ClaimKind.Draft, source = null, name = name)
-        val content = request.recipe?.let { AiRecipe.Writer.encodeToString(AiRecipe.serializer(), AiRecipe.of(it, Locale.ROOT)) }
+        val content = request.recipe?.let { AiRecipe.write(it) }
         val parts = aiParts(content ?: request.text, url = null, request.language, request.photos)
         return try {
             keeping(claim) {
