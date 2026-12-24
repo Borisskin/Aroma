@@ -34,6 +34,8 @@ import retrofit2.HttpException
 
 internal class AmbiguousRecipeCreate : Exception()
 
+internal const val PARALLEL_CARDS = 20
+
 /**
  * Per-part three-way merge of recipes and photos; on conflict the newer side wins and the other is kept as a copy.
  * Unlinked recipes are first matched by source or name, so reconnecting creates no duplicates.
@@ -1126,7 +1128,6 @@ internal class RecipeSync(private val round: SyncRound) {
     private companion object {
         const val NAME_SEARCH = "name-search:"
         const val PAGE_SIZE = 100
-        const val PARALLEL_CARDS = 4
     }
 }
 
