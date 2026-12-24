@@ -123,6 +123,7 @@ data class RecipeDto(
 
 @Serializable
 data class IngredientDto(
+    val disableAmount: Boolean = false,
     val quantity: Double? = null,
     val unit: UnitDto? = null,
     val food: FoodDto? = null,

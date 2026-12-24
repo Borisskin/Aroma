@@ -127,24 +127,20 @@ internal fun RecipeDto.toRecipe(
 
 /** Uses the reference id as the ingredient id, so steps keep pointing at it. */
 internal fun IngredientDto.toIngredient(): Ingredient {
+    val linked = referencedRecipe?.name?.takeIf { it.isNotBlank() }
     val unit = unit?.toUnit()
-    val food = food?.toFood()
-    val parsed = unit != null || food != null
+    val food = food?.toFood() ?: linked?.let { IngredientFood(it) }
+    val inOnePiece = unit == null && food == null
+    val quantity = quantity?.takeUnless { inOnePiece && disableAmount && it == 1.0 } ?: 0.0
+    val note = if (inOnePiece) listOf(note, display, originalText).firstOrNull { !it.isNullOrBlank() } else note
     return Ingredient(
         id = referenceId ?: UUID.randomUUID().toString(),
         section = title?.trim()?.takeIf { it.isNotEmpty() },
-        quantity = quantity ?: 0.0,
+        quantity = quantity,
         unit = unit,
         food = food,
-        // An unparsed line is all in its note, or only in its display text.
-        note =
-            if (parsed) {
-                note.orEmpty()
-            } else {
-                note?.takeIf { it.isNotBlank() } ?: display?.takeIf { it.isNotBlank() }
-                    ?: originalText.orEmpty()
-            },
-        linkedRecipe = referencedRecipe?.name?.takeIf { it.isNotBlank() },
+        note = note.orEmpty(),
+        linkedRecipe = linked,
     )
 }
 
