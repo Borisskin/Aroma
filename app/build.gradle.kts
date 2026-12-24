@@ -132,6 +132,7 @@ dependencies {
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.work.testing)
+    debugImplementation(libs.compose.ui.test.manifest)
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)
@@ -146,6 +147,5 @@ if (providers.gradleProperty("screenshots").isPresent) {
     dependencies {
         testImplementation(libs.coil.test)
         testImplementation(libs.roborazzi)
-        debugImplementation(libs.compose.ui.test.manifest)
     }
 }

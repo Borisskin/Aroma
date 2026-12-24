@@ -368,11 +368,10 @@ private fun Notes(notes: List<RecipeNote>, modifier: Modifier = Modifier) {
                 if (note.text.isNotBlank()) {
                     var expanded by rememberSaveable(note) { mutableStateOf(false) }
                     var canExpand by remember(note) { mutableStateOf(false) }
-                    androidx.compose.material3.Text(
+                    Text(
                         text = rememberRichText(note.text),
                         style = AromaTheme.type.body,
                         maxLines = if (expanded) Int.MAX_VALUE else COLLAPSED_NOTE_LINES,
-                        overflow = TextOverflow.Ellipsis,
                         onTextLayout = {
                             // Text measures the full note with Clip before drawing a shortened preview.
                             if (!expanded && it.layoutInput.overflow == TextOverflow.Clip) canExpand = it.hasVisualOverflow

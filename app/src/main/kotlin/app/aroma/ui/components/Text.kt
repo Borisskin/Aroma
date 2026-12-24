@@ -60,14 +60,22 @@ fun Text(
     modifier: Modifier = Modifier,
     color: Color = Color.Unspecified,
     textAlign: TextAlign? = null,
+    maxLines: Int = Int.MAX_VALUE,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
+    val whole = remember(text) { text.breakable() }
+    var cut by remember(whole, maxLines) { mutableStateOf<Cut?>(null) }
     androidx.compose.material3.Text(
-        text = remember(text) { text.breakable() },
+        text = cut?.at?.let { whole.subSequence(0, it) + AnnotatedString(ELLIPSIS.toString()) } ?: whole,
+        maxLines = maxLines,
+        overflow = if (cut == null) TextOverflow.Clip else TextOverflow.Ellipsis,
         modifier = modifier,
         color = color,
         textAlign = textAlign,
-        onTextLayout = { onTextLayout?.invoke(it) },
+        onTextLayout = {
+            if (maxLines != Int.MAX_VALUE) cut = cut.after(it, whole.text)
+            onTextLayout?.invoke(it)
+        },
         style = style,
     )
 }

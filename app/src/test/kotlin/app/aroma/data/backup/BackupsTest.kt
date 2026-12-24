@@ -1,5 +1,7 @@
 package app.aroma.data.backup
 
+import app.aroma.testing.until
+import kotlinx.coroutines.async
 import android.database.sqlite.SQLiteConstraintException
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -153,7 +155,7 @@ class BackupsTest {
 
         fun export(): ByteArray = ByteArrayOutputStream().also { runBlocking { backups.export(it) } }.toByteArray()
 
-        fun restore(backup: ByteArray, mode: RestoreMode) = runBlocking { backups.restore({ ByteArrayInputStream(backup) }, mode) }
+        fun restore(backup: ByteArray, mode: RestoreMode) = runBlocking { backups.restoreBytes(backup, mode) }
 
         /** All content tables, with each recipe photo reduced to whether it exists. */
         fun tables(): List<Any> =
@@ -326,6 +328,12 @@ class BackupsTest {
         assertFalse(entries(backup).values.any { it.decodeToString().contains(SECRET) })
     }
 
+    private fun Backups.restoreBytes(bytes: ByteArray, mode: RestoreMode) {
+        val restoring = scope.async { restore({ ByteArrayInputStream(bytes) }, mode) }
+        until { restoring.isCompleted }
+        runBlocking { restoring.await() }
+    }
+
     private fun SyncPhone.backups() = Backups(
         data.database, data.recipes, data.photos, phone.settings, phone.ai, phone.log, "1.2.0", clock,
         withReplacement = sync::withReplacement,
@@ -368,7 +376,7 @@ class BackupsTest {
             phone.data.recipes.add(Recipe(id = "", name = "Other", sourceUrl = url))
             val archive = phone.export()
             SyncPhone("restored", folder.root, scope, clock).use { target ->
-                target.backups().restore({ ByteArrayInputStream(archive) }, RestoreMode.Replace)
+                target.backups().restoreBytes(archive, RestoreMode.Replace)
                 target.signIn(mealie.url, mealie.email, mealie.password)
                 target.run()
                 val links = target.data.database.mealie()
@@ -385,7 +393,7 @@ class BackupsTest {
     fun `a restored local recipe stays local until edited`() = runBlocking {
         phone.data.recipes.add(Recipe(id = "", name = "Local copy"))
         val archive = phone.export()
-        other.backups.restore({ ByteArrayInputStream(archive) }, RestoreMode.Replace)
+        other.backups.restoreBytes(archive, RestoreMode.Replace)
         val links = other.data.database.mealie()
         assertTrue(links.outgoingRecipesAfter(null, 1).isEmpty())
         val recipe = other.data.recipes.get(other.data.database.recipes().ids().single())!!
@@ -415,7 +423,7 @@ class BackupsTest {
             mealie.change(toast, "description" to "New description")
             val before = mealie.requests("GET", "/api/recipes/$soup").size
             SyncPhone("target", folder.root, scope, clock).use { target ->
-                target.backups().restore({ ByteArrayInputStream(out.toByteArray()) }, RestoreMode.Replace)
+                target.backups().restoreBytes(out.toByteArray(), RestoreMode.Replace)
                 val links = target.data.database.mealie()
                 assertTrue(links.recipeLinks().isEmpty())
                 target.signIn(mealie.url, mealie.email, mealie.password)
@@ -432,7 +440,7 @@ class BackupsTest {
                 another.addRecipe("Soup", id = soup)
                 another.addRecipe("Toast", id = toast)
                 SyncPhone("different", folder.root, scope, clock).use { target ->
-                    target.backups().restore({ ByteArrayInputStream(out.toByteArray()) }, RestoreMode.Replace)
+                    target.backups().restoreBytes(out.toByteArray(), RestoreMode.Replace)
                     target.signIn(another.url, another.email, another.password)
                     target.run()
                     assertEquals(1, another.requests("GET", "/api/recipes/$soup").size)
@@ -507,7 +515,7 @@ class BackupsTest {
                 )
 
                 assertThrows(SQLiteConstraintException::class.java) {
-                    runBlocking { backups.restore({ ByteArrayInputStream(backup) }, RestoreMode.Replace) }
+                    runBlocking { backups.restoreBytes(backup, RestoreMode.Replace) }
                 }
 
                 runBlocking {
