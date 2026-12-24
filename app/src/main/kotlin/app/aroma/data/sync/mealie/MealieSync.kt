@@ -618,7 +618,7 @@ class MealieSync(
         return when (val failure = error.toAromaError()) {
             is AromaError.Unauthorized -> SyncPause.Authentication
             is AromaError.Forbidden -> SyncPause.Forbidden
-            is AromaError.FileFailed -> SyncPause.Storage
+            is AromaError.FileFailed, is AromaError.DeviceFull -> SyncPause.Storage
             is AromaError.Offline, is AromaError.HostNotFound, is AromaError.Certificate -> SyncPause.Network
             is AromaError.Server -> if (failure.code == 429 || failure.code in 500..599) SyncPause.Retry else SyncPause.InvalidResponse
             else -> SyncPause.InvalidResponse

@@ -74,7 +74,7 @@ class RecipeNotesTest {
             checkNotes(activity)
             compose.onAllNodes(hasContentDescription("More options")).onLast().performClick()
             awaitNode(hasWords("Edit")).performClick()
-            val field = awaitNode(hasWords(LONG_NOTE) and SemanticsMatcher.keyIsDefined(SemanticsActions.SetText))
+            val field = awaitNode(androidx.compose.ui.test.hasText(LONG_NOTE) and SemanticsMatcher.keyIsDefined(SemanticsActions.SetText))
             val edited = LONG_NOTE.replace("Serve warm.", "Serve cold.")
             field.performScrollTo().performTextReplacement(edited)
             compose.onNodeWithWords("Save").performClick()

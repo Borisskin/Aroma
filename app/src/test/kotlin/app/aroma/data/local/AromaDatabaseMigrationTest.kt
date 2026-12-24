@@ -30,7 +30,7 @@ import java.io.File
 @Config(application = TestApp::class)
 class AromaDatabaseMigrationTest(private val oldVersion: Int) {
     @Test
-    fun `opening an existing database upgrades to schema 6 and keeps complete and incomplete recipes and links`() =
+    fun `opening an existing database upgrades to schema 7 and keeps complete and incomplete recipes and links`() =
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Context>()
             createOldDatabase(context)
@@ -53,6 +53,11 @@ class AromaDatabaseMigrationTest(private val oldVersion: Int) {
                 val ingredient = soup.ingredients.single()
                 assertEquals("Чечевица", ingredient.food?.name)
                 assertEquals("г", ingredient.unit?.name)
+                if (oldVersion >= 2) {
+                    assertEquals("", ingredient.unit?.abbreviation)
+                    assertEquals(true, ingredient.unit?.useFraction)
+                    assertEquals(false, ingredient.unit?.useAbbreviation)
+                }
                 assertEquals(200.0, ingredient.quantity, 0.0)
                 assertEquals(listOf(ingredient.id), soup.steps.single().ingredientIds)
                 assertEquals("Пирог", cake.name)
@@ -70,7 +75,7 @@ class AromaDatabaseMigrationTest(private val oldVersion: Int) {
                     assertEquals(SoupJson, soupLink.base)
                     assertEquals(CakeJson, cakeLink.base)
                 }
-                assertEquals("Schema after opening version $oldVersion", 6, opened.version)
+                assertEquals("Schema after opening version $oldVersion", 7, opened.version)
 
                 val pass = MealieSyncPass(id = "pass", connectionId = "connection", full = true)
                 if (oldVersion == 3) {
@@ -194,6 +199,6 @@ class AromaDatabaseMigrationTest(private val oldVersion: Int) {
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "Room {0}")
-        fun versions() = listOf(arrayOf(1), arrayOf(2), arrayOf(3), arrayOf(4), arrayOf(5))
+        fun versions() = listOf(arrayOf(1), arrayOf(2), arrayOf(3), arrayOf(4), arrayOf(5), arrayOf(6))
     }
 }
