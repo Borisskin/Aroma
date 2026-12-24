@@ -765,7 +765,7 @@
     <string name="ai_test_running">Проверяем…</string>
     <string name="ai_test_works">Подключение установлено. Модель доступна.</string>
     <string name="ai_test_no_model">Подключение установлено. Выберите модель.</string>
-    <string name="ai_test_model_missing">Подключение установлено, но такой модели у службы нет.</string>
+    <string name="ai_test_model_missing">Подключение установлено, но Aroma не может использовать эту модель. Выберите другую.</string>
     <string name="ai_privacy">Aroma отправляет этой службе только материалы для обработки. Ключ хранится на устройстве в зашифрованном виде.</string>
     <string name="ai_mealie">ИИ в Mealie</string>
     <string name="ai_mealie_none">Не настроен</string>
