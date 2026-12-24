@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteFullException
 import android.system.ErrnoException
 import android.system.OsConstants
 import kotlinx.coroutines.CancellationException
+import retrofit2.HttpException
 import java.io.IOException
 import java.net.UnknownHostException
 import java.security.cert.CertificateException
@@ -81,6 +82,12 @@ fun Throwable.toAromaError(): AromaError =
         is UnknownHostException -> AromaError.HostNotFound(this)
         is SSLHandshakeException, is SSLPeerUnverifiedException -> AromaError.Certificate(this)
         is SSLException if cause is CertificateException -> AromaError.Certificate(this)
+        is HttpException -> when (code()) {
+            401 -> AromaError.Unauthorized()
+            403 -> AromaError.Forbidden()
+            404 -> AromaError.NotFound()
+            else -> AromaError.Server(code())
+        }
         is IOException -> AromaError.Offline(this)
         is SQLiteException if meansFull -> AromaError.DeviceFull(this)
         else -> AromaError.Unknown(this)

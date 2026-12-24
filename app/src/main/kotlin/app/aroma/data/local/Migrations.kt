@@ -79,7 +79,21 @@ object Migrations {
             }
         }
 
-    val All = arrayOf(From1To2, From2To3, From3To4, From4To5, From5To6)
+    // Older versions filled these defaults when reading a unit. Room now constructs IngredientUnit directly.
+    val From6To7 =
+        object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (table in listOf("ingredient", "shopping_item")) {
+                    db.execSQL(
+                        "UPDATE `$table` SET unit_abbreviation = COALESCE(unit_abbreviation, ''), " +
+                            "unit_useAbbreviation = COALESCE(unit_useAbbreviation, 0), unit_useFraction = COALESCE(unit_useFraction, 1) " +
+                            "WHERE unit_name IS NOT NULL AND (unit_abbreviation IS NULL OR unit_useAbbreviation IS NULL OR unit_useFraction IS NULL)",
+                    )
+                }
+            }
+        }
+
+    val All = arrayOf(From1To2, From2To3, From3To4, From4To5, From5To6, From6To7)
 
     private val Version2 =
         listOf(
