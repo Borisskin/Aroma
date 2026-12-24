@@ -1,6 +1,7 @@
 package app.aroma.data.backup
 
 import app.aroma.data.AromaError
+import app.aroma.data.local.MAX_ROW
 import app.aroma.data.AromaError.BackupUnreadable.Reason
 import app.aroma.data.sync.mealie.RestoredRecipeLink
 import app.aroma.data.sync.mealie.checkedRecipeCard
@@ -36,6 +37,7 @@ data class BackupLimits(
     val entries: Int = 50_000,
     val index: Int = 16 * MB,
     val recipe: Int = 4 * MB,
+    val row: Int = MAX_ROW,
     val photo: Int = 24 * MB,
     val json: Long = 64L * MB,
     val total: Long = 4L * 1024 * MB,
@@ -100,6 +102,7 @@ internal object BackupReader {
                             // A second recipe in one folder would make the photo ambiguous.
                             if (!recipeFolders.add(folder)) throw damaged()
                             val recipe = parseRecipe(zip.bounded(limits.recipe)) ?: continue
+                            if (recipe.toString().toByteArray().size > limits.row) throw damaged()
                             json += recipe.id.length * 2L
                             if (json > limits.json) throw damaged()
                             recipes[folder] = recipe.id
@@ -147,7 +150,7 @@ internal object BackupReader {
         // The index is written last, so Aroma recipes without one mean a truncated backup.
         val found = index ?: throw if (recipes.isEmpty()) AromaError.BackupUnreadable(Reason.NotABackup) else damaged()
         if (found.recipes.any { it !in recipes }) throw damaged()
-        check(found, recipes.values)
+        check(found, recipes.values, limits.row)
         if (links.any { (folder, restored) -> recipes[folder] != restored.link.localId }) throw damaged()
         if (links.values.map { it.link.mealieId }.toSet().size != links.size) throw damaged()
         return ReadBackup(found, recipes, links, digest.digest())
@@ -186,7 +189,7 @@ internal object BackupReader {
         }
 
     /** Rejects blank or duplicate ids and invalid days, which only a tampered or broken backup has. */
-    private fun check(index: BackupIndex, recipes: Collection<String>) {
+    private fun check(index: BackupIndex, recipes: Collection<String>, longest: Int) {
         fun unique(ids: List<String>) {
             if (ids.any { it.isBlank() } || ids.toSet().size != ids.size) throw damaged()
         }
@@ -197,6 +200,9 @@ internal object BackupReader {
         unique(index.aisles.map { it.id })
         unique(index.shoppingLists.map { it.id })
         unique(index.shoppingLists.flatMap { list -> list.items.map { it.id } })
+        val lists = index.shoppingLists.flatMap { list -> list.items + list.copy(items = emptyList()) }
+        val rows = index.organizers + index.cookbooks + index.plan + index.aisles + index.aisleMemory + lists
+        if (rows.any { it.toString().toByteArray().size > longest }) throw damaged()
         for (meal in index.plan) {
             try {
                 LocalDate.parse(meal.day)

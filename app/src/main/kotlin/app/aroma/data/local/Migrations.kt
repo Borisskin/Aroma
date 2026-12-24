@@ -4,10 +4,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 object Migrations {
-    /**
-     * Version 1 (Aroma 1.1) only cached Mealie's data. Its tables get a `legacy_` prefix for
-     * [app.aroma.data.sync.mealie.MealieLegacyImport] to import at the next start.
-     */
+    /** Aroma 1.1 only kept a copy of Mealie's data. It is taken over at the next start. */
     val From1To2 =
         object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -84,7 +81,6 @@ object Migrations {
 
     val All = arrayOf(From1To2, From2To3, From3To4, From4To5, From5To6)
 
-    /** Must match the schema Room generates for version 2. */
     private val Version2 =
         listOf(
             "CREATE TABLE IF NOT EXISTS `recipe` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `description` TEXT NOT NULL, " +

@@ -42,7 +42,7 @@ class AromaDatabaseMigrationTest(private val oldVersion: Int) {
                     MealieLegacyImport(database, PhotoStore(context.filesDir.resolve("photos")), context.cacheDir.resolve("images")).run()
                 }
 
-                val recipes = RecipeRepository(database)
+                val recipes = RecipeRepository(database, java.time.Clock.systemUTC())
                 val mealie = database.mealie()
                 val soupLink = checkNotNull(mealie.recipeLinkOf("r-soup"))
                 val cakeLink = checkNotNull(mealie.recipeLinkOf("r-cake"))

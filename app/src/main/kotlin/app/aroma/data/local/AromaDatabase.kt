@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
 import app.aroma.data.sync.mealie.MealieCatalogEntry
 import app.aroma.data.sync.mealie.MealieClaim
 import app.aroma.data.sync.mealie.MealieDao
@@ -14,6 +15,9 @@ import app.aroma.data.sync.mealie.MealieRecipeLink
 import app.aroma.data.sync.mealie.MealieSyncPass
 import app.aroma.data.sync.mealie.RestoredLocal
 import app.aroma.data.sync.mealie.RestoredRecipeLink
+
+/** In bytes. Android would store a longer row, but could never read it again. */
+const val MAX_ROW = 3 * 1024 * 1024 / 2
 
 @Database(
     entities = [
@@ -49,6 +53,7 @@ import app.aroma.data.sync.mealie.RestoredRecipeLink
     version = 6,
     exportSchema = true,
 )
+@TypeConverters(Converters::class)
 abstract class AromaDatabase : RoomDatabase() {
     abstract fun recipes(): RecipeDao
 
@@ -68,9 +73,6 @@ abstract class AromaDatabase : RoomDatabase() {
         const val NAME = "aroma.db"
 
         fun open(context: Context): AromaDatabase =
-            Room
-                .databaseBuilder(context, AromaDatabase::class.java, NAME)
-                .addMigrations(*Migrations.All)
-                .build()
+            Room.databaseBuilder(context, AromaDatabase::class.java, NAME).addMigrations(*Migrations.All).build()
     }
 }

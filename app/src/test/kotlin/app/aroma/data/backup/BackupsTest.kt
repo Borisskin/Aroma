@@ -14,8 +14,7 @@ import app.aroma.core.model.FilingChoice
 import app.aroma.core.model.Ingredient
 import app.aroma.core.model.IngredientFood
 import app.aroma.core.model.IngredientUnit
-import app.aroma.core.model.LinkedRecipe
-import app.aroma.core.model.MealType
+import app.aroma.core.model.Meal
 import app.aroma.core.model.NutritionKind
 import app.aroma.core.model.NutritionValue
 import app.aroma.core.model.Organizer
@@ -31,7 +30,6 @@ import app.aroma.data.ai.AiProvider
 import app.aroma.data.ai.AiSettings
 import app.aroma.data.ai.AiSetup
 import app.aroma.data.local.CookbookEntity
-import app.aroma.data.local.CookbookRules
 import app.aroma.data.settings.HomeKind
 import app.aroma.data.settings.HomeLayout
 import app.aroma.data.settings.HomeLook
@@ -41,8 +39,7 @@ import app.aroma.data.settings.ThemeMode
 import app.aroma.data.settings.adding
 import app.aroma.data.settings.addingList
 import app.aroma.data.settings.changing
-import app.aroma.data.settings.moving
-import app.aroma.data.sync.ServerReading
+import app.aroma.data.ai.ServerReading
 import app.aroma.data.sync.SyncPhase
 import app.aroma.data.sync.mealie.MealieQueuedChange
 import app.aroma.data.sync.mealie.MealieRecipeLink
@@ -146,8 +143,7 @@ class BackupsTest {
                 log,
                 "1.2.0",
                 clock,
-                data.database.mealie()::forgetAll,
-                limits,
+                limits = limits,
                 withReplacement = { onCommitted, replace ->
                     data.database.withTransaction { replace() }
                     onCommitted()
@@ -164,16 +160,16 @@ class BackupsTest {
             runBlocking {
                 val dao = data.database.backup()
                 listOf(
-                    dao.recipes().map { it.copy(photoId = it.photoId?.let { "photo" }) },
+                    data.database.recipes().recipes(dao.recipes().map { it.id }).map { it.copy(photoId = it.photoId?.let { "photo" }) },
                     dao.recipes().map { recipe -> data.recipes.get(recipe.id)!!.copy(photo = null) },
-                    dao.cooked().sortedBy { it.id },
+                    data.database.recipes().allCooked().sortedBy { it.id },
                     dao.organizers().sortedBy { it.id },
-                    dao.cookbooks(),
-                    dao.cookbookRecipes().sortedBy { it.recipeId },
+                    data.database.cookbooks().all(),
+                    data.database.cookbooks().members().sortedBy { it.recipeId },
                     dao.mealPlan(),
-                    dao.shoppingLists(),
-                    dao.aisles(),
-                    dao.listAisles(),
+                    data.database.shopping().lists(),
+                    data.database.shopping().aisles(),
+                    data.database.shopping().allListAisleRows(),
                     dao.shoppingItems(),
                     dao.itemRecipes().sortedBy { it.itemId },
                     dao.aisleMemory().sortedBy { it.key },
@@ -229,7 +225,7 @@ class BackupsTest {
                         tags = listOf(Organizer.new("Winter"), Organizer.new("vegetarisch")),
                         tools = listOf(Organizer.new("Topf")),
                         sourceUrl = "https://example.com/suppe",
-                        ingredients = listOf(flour, stock, Ingredient("bread", note = "Brot dazu", linkedRecipe = LinkedRecipe("Brot"))),
+                        ingredients = listOf(flour, stock, Ingredient("bread", note = "Brot dazu", linkedRecipe = "Brot")),
                         steps =
                             listOf(
                                 Step(
@@ -253,13 +249,13 @@ class BackupsTest {
             val soups = data.cookbooks.create("Suppen", "Warm", FilingChoice(categoryIds = listOf(known.categories.single().id)))
             data.cookbooks.create("Für später", "", FilingChoice())
             val cookbooks = data.database.cookbooks()
-            cookbooks.upsert(CookbookEntity("all", "Alles", "", 10, CookbookRules.write(CookbookRule.Everything), clock.millis()))
-            cookbooks.upsert(CookbookEntity("mealie", "Von Mealie", "", 11, CookbookRules.write(CookbookRule.Own), clock.millis()))
+            cookbooks.upsert(CookbookEntity("all", "Alles", "", 10, CookbookRule.Everything, clock.millis()))
+            cookbooks.upsert(CookbookEntity("mealie", "Von Mealie", "", 11, CookbookRule.Own, clock.millis()))
             cookbooks.setMembers("mealie", listOf(breadId))
-            data.mealPlans.add(LocalDate.of(2026, 11, 24), MealType.Dinner, soupId)
-            data.mealPlans.add(LocalDate.of(2026, 11, 25), MealType.Lunch, null, title = "Reste", note = "vom Vortag")
+            data.mealPlans.add(LocalDate.of(2026, 11, 24), Meal.Dinner, soupId)
+            data.mealPlans.add(LocalDate.of(2026, 11, 25), Meal.Lunch, null, title = "Reste", note = "vom Vortag")
             val list = data.shopping.createList("Wocheneinkauf")
-            data.shopping.add(list, "2 kg Kartoffeln")
+            data.shopping.add(list, listOf("2 kg Kartoffeln"))
             data.shopping.addRecipe(list, data.recipes.get(breadId)!!, 1.0)
             val items =
                 data.shopping
@@ -269,20 +265,20 @@ class BackupsTest {
             val aisle = data.shopping.createAisle("Bäckerei")
             data.shopping.editItem(list, items.first().id, null, aisle)
             data.shopping.setChecked(list, listOf(items.last().id), checked = true)
-            settings.setName("Mara")
-            settings.setThemeMode(ThemeMode.Dark)
-            settings.setMeasureSystem(MeasureSystem.Metric)
+            settings.change { it.copy(name = "Mara") }
+            settings.change { it.copy(themeMode = ThemeMode.Dark) }
+            settings.change { it.copy(measureSystem = MeasureSystem.Metric) }
             settings.changeHome { home ->
                 home
                     .adding(HomeKind.Shopping, list)
                     .adding(HomeKind.Cookbook, soups)
-                    .moving(home.size + 1, 0)
+                    .let { it.takeLast(1) + it.dropLast(1) }
                     .changing(home.single { it.kind == HomeKind.Quick }.id) { it.copy(title = "Schnell", look = HomeLook.Grid) }
                     .let { moved ->
                         moved.changing(moved.first().id) { it.copy(order = HomeOrder.Daily, arranged = listOf(breadId, soupId)) }
                     }
             }
-            settings.setStaples(setOf(Staple.Salt, Staple.Water))
+            settings.change { it.copy(staples = setOf(Staple.Salt, Staple.Water)) }
             ai.save(AiSetup(AiProvider.OpenAiCompatible, "http://192.168.1.20:11434/v1", "llama3.2"), key = SECRET)
             soupId
         }
@@ -332,7 +328,7 @@ class BackupsTest {
 
     private fun SyncPhone.backups() = Backups(
         data.database, data.recipes, data.photos, phone.settings, phone.ai, phone.log, "1.2.0", clock,
-        onReplaced = data.database.mealie()::forgetAll,
+        withReplacement = sync::withReplacement,
         mealieScope = { connection.session.value?.backupScope },
     )
 
@@ -451,7 +447,7 @@ class BackupsTest {
         val id = runBlocking { phone.data.recipes.add(Recipe(id = "", name = "Suppe", photo = phone.data.photos.save(jpeg()))) }
         val expectedHome =
             runBlocking {
-                phone.settings.setName("Mara")
+                phone.settings.change { it.copy(name = "Mara") }
                 phone.settings.changeHome { it.addingList("Suppen", listOf(id)) }
                 phone.settings.settings.first().home
             }
@@ -476,7 +472,7 @@ class BackupsTest {
     @Test
     fun `a failed replacement commit keeps the old settings and photos`() {
         runBlocking {
-            phone.settings.setName("Mara")
+            phone.settings.change { it.copy(name = "Mara") }
             phone.data.recipes.add(Recipe(id = "", name = "Suppe", photo = phone.data.photos.save(jpeg())))
         }
         val backup = phone.export()
@@ -496,17 +492,18 @@ class BackupsTest {
                 sql.execSQL("CREATE TABLE restore_guard (recipeId TEXT REFERENCES recipe(id) DEFERRABLE INITIALLY DEFERRED)")
                 val oldPhoto = requireNotNull(runBlocking { data.photos.save(jpeg()) })
                 runBlocking {
-                    other.settings.setName("Ada")
+                    other.settings.change { it.copy(name = "Ada") }
                     links.saveSyncPass(pass)
                     data.recipes.add(Recipe(id = "", name = "Brot", photo = oldPhoto))
                 }
                 val backups = Backups(
                     data.database, data.recipes, data.photos, other.settings, other.ai, other.log, "1.2.0", clock,
-                    onReplaced = {
-                        links.forgetAll()
-                        sql.execSQL("INSERT INTO restore_guard VALUES ('missing-recipe')")
+                    withReplacement = { committed, replace ->
+                        target.sync.withReplacement(committed) {
+                            replace()
+                            sql.execSQL("INSERT INTO restore_guard VALUES ('missing-recipe')")
+                        }
                     },
-                    withReplacement = target.sync::withReplacement,
                 )
 
                 assertThrows(SQLiteConstraintException::class.java) {
@@ -620,7 +617,7 @@ class BackupsTest {
                     .get(bread)!!
                     .copy(name = "Brot vom Bäcker"),
             )
-            phone.data.mealPlans.add(LocalDate.of(2026, 11, 26), MealType.Dinner, bread)
+            phone.data.mealPlans.add(LocalDate.of(2026, 11, 26), Meal.Dinner, bread)
         }
 
         other.restore(phone.export(), RestoreMode.Merge)
@@ -644,13 +641,13 @@ class BackupsTest {
             assertEquals(3, dao.mealPlan().size)
             assertEquals(
                 phone.data.database
-                    .backup()
                     .cookbooks()
+                    .all()
                     .map { it.name }
                     .sorted(),
-                dao.cookbooks().map { it.name }.sorted(),
+                other.data.database.cookbooks().all().map { it.name }.sorted(),
             )
-            assertEquals(1, dao.shoppingLists().size)
+            assertEquals(1, other.data.database.shopping().lists().size)
             assertEquals(
                 phone.data.database
                     .backup()
@@ -666,7 +663,7 @@ class BackupsTest {
                     .toSet()
                     .size,
             )
-            assertEquals(1, dao.cooked().size)
+            assertEquals(1, other.data.database.recipes().allCooked().size)
         }
     }
 

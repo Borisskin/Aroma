@@ -243,7 +243,8 @@ class MealieOrganizerSafetyTest {
         for (index in 1..94) mealie.addOrganizer("categories", "Category $index", orderedId(index))
         mealie.addOrganizer("categories", "One-Pot", orderedId(95))
         mealie.addOrganizer("categories", "Different-Name", orderedId(96))
-        val organizer = checkNotNull(data.organizers.create(OrganizerKind.Category, "One Pot"))
+        data.organizers.create(OrganizerKind.Category, "One Pot")
+        val organizer = data.organizers.organizers().first().categories.single { it.name == "One Pot" }
         val pass = newPass()
         portion(pass)
         val pending = checkNotNull(data.database.mealie().syncPass())
