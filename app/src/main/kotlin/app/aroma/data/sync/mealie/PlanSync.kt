@@ -1,7 +1,6 @@
 package app.aroma.data.sync.mealie
 
 import app.aroma.core.model.Meal
-import app.aroma.core.model.enumOrNull
 import app.aroma.data.local.MealPlanEntity
 import java.time.LocalDate
 import java.util.UUID

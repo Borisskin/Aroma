@@ -396,7 +396,7 @@ internal class ShoppingSync(private val round: SyncRound) {
                     dao.deleteItemRecipes(id)
                     dao.upsertItemRecipes(references)
                 }
-                val version = if (same && ours != null) ours.updatedAt else now
+                val version = if (same) ours.updatedAt else now
                 round.links.upsertItemLinks(listOf(MealieItemLink(id, listId, theirs.id, version, raw.getValue(theirs.id).toString())))
                 kept += id
             }

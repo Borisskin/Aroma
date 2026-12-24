@@ -22,7 +22,6 @@ import app.aroma.data.local.ShoppingItemEntity
 import app.aroma.data.local.ShoppingListEntity
 import app.aroma.data.local.nameKey
 import app.aroma.data.local.rowsOf
-import app.aroma.data.local.searchRow
 import app.aroma.data.photo.PhotoStore
 import coil3.disk.DiskCache
 import java.io.File
