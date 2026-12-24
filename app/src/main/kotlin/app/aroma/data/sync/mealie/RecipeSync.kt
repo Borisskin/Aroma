@@ -100,7 +100,7 @@ internal class RecipeSync(private val round: SyncRound) {
             resumeCreate(pass)
             pass = requireCurrent(pass)
         }
-        unlinked = Unlinked(recipesOf(links.unlinkedRecipes()))
+        unlinked = Unlinked(rows.recipes(links.unlinkedRecipes()))
         val claims = links.claims().filter { it.heldUntil > round.now() }
         val held =
             if (claims.isEmpty()) {
@@ -266,7 +266,7 @@ internal class RecipeSync(private val round: SyncRound) {
                         pass = confirm(pass) { it.record(candidate.mealieId, change, counted = true) }
                     }
                     if (localId == null) {
-                        if (refreshUnlinked) unlinked = Unlinked(recipesOf(links.unlinkedRecipes()))
+                        if (refreshUnlinked) unlinked = Unlinked(rows.recipes(links.unlinkedRecipes()))
                         adopt(server, confirmed)
                         refreshUnlinked = pass.position != candidate.mealieId
                     } else {
@@ -332,7 +332,7 @@ internal class RecipeSync(private val round: SyncRound) {
         while (true) {
             val batch = links.recipeLinksAfter(pass.position, PAGE_SIZE)
             if (batch.isEmpty()) return advance(pass, SyncPhase.History)
-            val local = recipesOf(batch.map { it.localId }).associateBy { it.id }
+            val local = rows.recipes(batch.map { it.localId }).associateBy { it.id }
             for (link in batch) {
                 if (!take()) return pass
                 currentCoroutineContext().ensureActive()
@@ -1089,9 +1089,6 @@ internal class RecipeSync(private val round: SyncRound) {
             it.copy(position = link.localId)
         }
     }
-
-    private suspend fun recipesOf(ids: List<String>): List<RecipeEntity> =
-        rows.recipes(ids)
 
     /** Mealie's recipe with local organizers. */
     private fun local(dto: RecipeDto, id: String, photo: Photo?): Recipe =
