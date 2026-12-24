@@ -52,7 +52,7 @@ class MealieClientFactory(
                 val request = chain.request()
                 val trace = request.tag(MealieRequestTrace::class.java)
                 val response = try {
-                    chain.proceed(request)
+                    chain.withRetryOnConnectionFailure(request.method != "POST" && request.method != "DELETE").proceed(request)
                 } catch (error: IOException) {
                     trace?.finish()
                     throw error
