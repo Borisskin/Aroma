@@ -49,7 +49,7 @@ class MealiePortionTest {
     val folder = TemporaryFolder()
 
     @Test
-    fun `four new cards can download together but only the confirmed prefix advances`() = withPhone { phone, mealie ->
+    fun `twenty new cards can download together but only the confirmed prefix advances`() = withPhone { phone, mealie ->
         val links = phone.data.database.mealie()
         val pass = MealieSyncPass(
             id = "parallel",
@@ -58,13 +58,13 @@ class MealiePortionTest {
             phase = SyncPhase.Incoming.name,
             ratingsJson = "{}",
         )
-        val ids = (1..5).map(::orderedId)
+        val ids = (1..21).map(::orderedId)
         links.saveSyncPass(pass)
         links.upsertCatalog(ids.map { id ->
             mealie.addRecipe(id, id = id)
             MealieCatalogEntry(pass.id, id, MealieJson.encodeToString(RecipeSummaryDto(id = id, slug = id)))
         })
-        val holds = ids.take(4).map { mealie.hold("$RECIPES/$it") }
+        val holds = ids.take(20).map { mealie.hold("$RECIPES/$it") }
         val work = async { phone.portion(pass) }
         try {
             withTimeout(5_000) { while (holds.any { it.waiting == 0 }) delay(10) }
@@ -78,8 +78,8 @@ class MealiePortionTest {
         }
         assertEquals(MealieSync.Outcome.Done, work.await())
         assertEquals(ids, links.recipeLinks().map { it.mealieId }.sorted())
-        assertEquals(5, links.syncPass()!!.processed)
-        assertEquals(5, links.syncPass()!!.added)
+        assertEquals(ids.size, links.syncPass()!!.processed)
+        assertEquals(ids.size, links.syncPass()!!.added)
     }
 
     @Test
@@ -93,16 +93,16 @@ class MealiePortionTest {
             ratingsJson = "{}",
         )
         links.saveSyncPass(pass)
-        val ids = (1..4).map(::orderedId)
+        val ids = (1..20).map(::orderedId)
         links.upsertCatalog(ids.map { id ->
             mealie.addRecipe(id, id = id)
             MealieCatalogEntry(pass.id, id, MealieJson.encodeToString(RecipeSummaryDto(id = id, slug = id)))
         })
-        mealie.fail("$RECIPES/${ids[2]}", 403, method = "GET", once = true)
+        mealie.fail("$RECIPES/${ids[16]}", 403, method = "GET", once = true)
         phone.portion(pass)
-        assertEquals(ids.take(2), links.recipeLinks().map { it.mealieId }.sorted())
-        assertEquals(ids[1], links.syncPass()!!.position)
-        assertEquals(2, links.syncPass()!!.added)
+        assertEquals(ids.take(16), links.recipeLinks().map { it.mealieId }.sorted())
+        assertEquals(ids[15], links.syncPass()!!.position)
+        assertEquals(16, links.syncPass()!!.added)
     }
 
     @Test

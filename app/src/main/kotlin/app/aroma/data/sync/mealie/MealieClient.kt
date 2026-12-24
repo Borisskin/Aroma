@@ -5,6 +5,7 @@ import app.aroma.data.JsonMediaType
 import app.aroma.data.settings.appLocales
 import app.aroma.data.toAromaError
 import kotlinx.serialization.json.Json
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -42,6 +43,7 @@ class MealieClientFactory(
     val httpClient: OkHttpClient =
         OkHttpClient
             .Builder()
+            .dispatcher(Dispatcher().apply { maxRequestsPerHost = PARALLEL_CARDS })
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)

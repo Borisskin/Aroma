@@ -39,7 +39,7 @@ class MealieLargeCatalogAcceptanceTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
             FakeMealie(FakeMealie.Version.Latest).use { mealie ->
-                val ids = mealie.addRecipes(CATALOG_SIZE).map { it.first }.sorted().take(5)
+                val ids = mealie.addRecipes(CATALOG_SIZE).map { it.first }.sorted().take(21)
                 val (first, second, third) = ids
                 val firstPath = "$RECIPES/$first"
                 val secondPath = "$RECIPES/$second"
@@ -95,7 +95,7 @@ class MealieLargeCatalogAcceptanceTest {
                     assertEquals(List(210) { RECIPES }, firstReads.take(210))
                     val attempted = firstReads.drop(210)
                     assertTrue(attempted.containsAll(listOf(firstPath, secondPath)))
-                    assertTrue(attempted.size <= 4 && attempted.all { it.substringAfterLast('/') in ids.take(4) })
+                    assertTrue(attempted.size <= 20 && attempted.all { it.substringAfterLast('/') in ids.take(20) })
 
                     mealie.fail(thirdPath, 503, method = "GET")
                     mealie.recover(secondPath)
@@ -104,7 +104,7 @@ class MealieLargeCatalogAcceptanceTest {
                     assertEquals(firstLink, dao.recipeLinkOf(first))
                     val retried = recipeReads().drop(firstReads.size)
                     assertTrue(retried.containsAll(listOf(secondPath, thirdPath)))
-                    assertTrue(retried.size <= 4 && retried.all { it.substringAfterLast('/') in ids.drop(1) })
+                    assertTrue(retried.size <= 20 && retried.all { it.substringAfterLast('/') in ids.drop(1) })
                     assertTrue(mealie.requests.none { it.path.startsWith("/api/media/recipes/") })
                     assertTrue(mealie.problems.joinToString(), mealie.problems.isEmpty())
                 }
